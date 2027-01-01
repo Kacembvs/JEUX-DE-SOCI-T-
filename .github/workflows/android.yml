@@ -1,0 +1,32 @@
+name: Android
+on:
+  push: { branches: [main], paths: ['web/**', 'test/**', 'android/**', '.github/workflows/android.yml'] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Règles du jeu
+        run: node --test test/engine.test.js
+      - name: Relais Internet
+        continue-on-error: true
+        run: node test/live.js
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Construire l'APK
+        working-directory: android
+        run: ./gradlew assembleDebug --stacktrace
+      - name: Publier l'APK
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Kolonn.apk
+          unzip -l Kolonn.apk | grep assets/index.html
+          gh release delete android --yes --cleanup-tag || true
+          gh release create android Kolonn.apk --target "$GITHUB_SHA" --title "Kolonn pour Android (${GITHUB_SHA::7})" --notes "Touche Kolonn.apk pour l'installer."

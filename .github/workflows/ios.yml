@@ -1,0 +1,43 @@
+name: iPhone
+on:
+  push: { branches: [main], paths: ['web/**', 'ios/**', '.github/workflows/ios.yml'] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'IPA
+        run: |
+          set -o pipefail
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild build -project Kolonn.xcodeproj -scheme Kolonn -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|warning: .*Kolonn|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+          test -f build/Build/Products/Release-iphoneos/Kolonn.app/web/index.html
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Kolonn.app Payload/
+          zip -qry Kolonn.ipa Payload
+      - name: Capture d'écran sur simulateur
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')))")
+          xcodebuild build -project Kolonn.xcodeproj -scheme Kolonn -sdk iphonesimulator -destination "id=$ID" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO -quiet
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" sim/Build/Products/Debug-iphonesimulator/Kolonn.app
+          xcrun simctl launch "$ID" com.kolonn.game
+          sleep 12
+          xcrun simctl io "$ID" screenshot iphone.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone, path: "ios/*.png\nios/build.log", if-no-files-found: ignore }
+      - name: Publier l'IPA
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete iphone --yes --cleanup-tag || true
+          gh release create iphone Kolonn.ipa --target "$GITHUB_SHA" --title "Kolonn pour iPhone (${GITHUB_SHA::7})" --notes "À installer avec AltStore ou LiveContainer."

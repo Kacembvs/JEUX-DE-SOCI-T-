@@ -1,0 +1,26 @@
+name: Kolonn
+options:
+  deploymentTarget: { iOS: "16.0" }
+targets:
+  Kolonn:
+    type: application
+    platform: iOS
+    sources:
+      - path: Kolonn
+      - path: ../web          # le jeu, partagé avec Android
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kolonn.game
+        PRODUCT_NAME: Kolonn
+        SWIFT_VERSION: "5.0"
+        INFOPLIST_FILE: Kolonn/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
