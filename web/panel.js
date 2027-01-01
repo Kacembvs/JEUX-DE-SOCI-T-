@@ -65,12 +65,13 @@
   // Au-dessus du clavier de l'iPhone.
   const vv = root.visualViewport, fit = () => { if (shown()) { box.style.top = vv.offsetTop + 'px'; box.style.height = vv.height + 'px'; } };
   if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
-  // Contour autour de celui qui parle.
+  // Contour autour de celui qui parle, gardé un instant entre deux syllabes.
+  const heard = {};
   setInterval(() => {
     if (!talk || !talk.inCall) { for (const e of document.querySelectorAll('.talks')) e.classList.remove('talks'); return; }
-    for (const [id] of talk.members) { const loud = talk.level(id) > 0.02, n = talk.players().findIndex(p => p.id === id);
+    for (const [id] of talk.members) { if (talk.level(id) > 0.02) heard[id] = Date.now(); const loud = Date.now() - (heard[id] || 0) < 450, n = talk.players().findIndex(p => p.id === id);
       for (const e of [document.querySelector(`.opp[data-seat="${n}"]`), $(`#call li[data-id="${id}"]`)]) if (e) e.classList.toggle('talks', loud); }
-  }, 250);
+  }, 70);
 
   const Panel = root.Panel = {
     attach(t, toastFn, beepFn) {

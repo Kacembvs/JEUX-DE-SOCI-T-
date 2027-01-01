@@ -58,14 +58,15 @@ final class GameController: UIViewController, WKScriptMessageHandler, WKNavigati
 
     #if DEBUG
     // Pour la construction sur GitHub : note ce que le moteur web de l'iPhone sait faire.
-    private func diagnose() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-            let js = "let r={securise:isSecureContext,ecran:!!document.querySelector('.screen'),appel:typeof RTCPeerConnection,micro:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia),vocal:typeof MediaRecorder,formats:typeof MediaRecorder==='undefined'?[]:['audio/webm;codecs=opus','audio/mp4'].filter(t=>MediaRecorder.isTypeSupported(t))};try{r.chiffrement=await Talk.selfTest()}catch(e){r.chiffrement=String(e)};return JSON.stringify(r)"
+    private func diagnose(_ tries: Int = 0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            let js = "let r={adresse:location.href,etat:document.readyState,securise:isSecureContext,ecran:!!document.querySelector('.screen'),appel:typeof RTCPeerConnection,micro:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia),vocal:typeof MediaRecorder,formats:typeof MediaRecorder==='undefined'?[]:['audio/webm;codecs=opus','audio/mp4'].filter(t=>MediaRecorder.isTypeSupported(t))};try{r.chiffrement=await Talk.selfTest()}catch(e){r.chiffrement=String(e)};return JSON.stringify(r)"
             self.web.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
                 let text: String
                 switch result { case .success(let v): text = "\(v)"; case .failure(let e): text = "erreur \(e)" }
                 let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 try? text.write(to: dir.appendingPathComponent("diag.txt"), atomically: true, encoding: .utf8)
+                if !text.contains("\"ecran\":true"), tries < 25 { self.diagnose(tries + 1) }
             }
         }
     }
