@@ -8,7 +8,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "1.0"
+        versionName = "1.1"
     }
     // Le jeu est partagé avec l'iPhone : il est lu directement dans le dossier web/ du dépôt.
     sourceSets["main"].assets.srcDir("../../web")

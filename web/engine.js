@@ -18,7 +18,7 @@
     return d;
   }
   const newPlayer = (id, name, bot) => ({ id, name, bot: !!bot, auto: false, online: true, total: 0, scores: [], cards: [] });
-  const lobby = () => ({ phase: 'lobby', round: 0, players: [], turn: 0, step: 'choose', drawn: null, deck: [], discard: [], finisher: -1, doubled: false, ev: null, evn: 0 });
+  const lobby = () => ({ phase: 'lobby', round: 0, players: [], turn: 0, step: 'choose', drawn: null, deck: [], discard: [], finisher: -1, doubled: false, ev: null, evn: 0, free: true });
 
   function deal(s, rnd = Math.random) {
     s.round++;
@@ -92,6 +92,11 @@
       if (a.t === 'draw') {
         if (!s.deck.length) { const top = s.discard.pop(); s.deck = shuffle(s.discard, rnd); s.discard = [top]; }
         s.drawn = s.deck.pop(); s.step = 'drawn'; ev({ k: 'draw' });
+        return true;
+      }
+      // Variante : retourner une de ses cartes sans piocher.
+      if (a.t === 'flip' && s.free && card && !card.up) {
+        card.up = true; ev({ k: 'flip', pos }); endTurn(s, seat);
         return true;
       }
       if (a.t === 'take' && card) {
@@ -168,7 +173,7 @@
   function view(s) {
     return {
       phase: s.phase, round: s.round, turn: s.turn, step: s.step, drawn: s.drawn,
-      finisher: s.finisher, doubled: s.doubled, ev: s.ev,
+      finisher: s.finisher, doubled: s.doubled, free: !!s.free, ev: s.ev,
       deck: s.deck.length, pile: s.discard.length, top: s.discard.length ? s.discard[s.discard.length - 1] : null,
       players: s.players.map(p => ({
         id: p.id, name: p.name, bot: p.bot, auto: p.auto, online: p.online, total: p.total, scores: p.scores, ack: p.ack || 0,

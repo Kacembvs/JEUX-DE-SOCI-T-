@@ -58,3 +58,18 @@ test('pioche vide : la défausse est remélangée', () => {
   s.discard = s.deck.splice(0).concat(s.discard); const top = s.discard.at(-1);
   assert.ok(E.act(s, 0, { t: 'draw' })); assert.deepEqual(s.discard, [top]); assert.equal(count(s), 150);
 });
+
+test('variante : retourner une carte sans piocher, seulement si elle est active', () => {
+  for (const free of [true, false]) {
+    const s = game(2); s.free = free; E.startGame(s);
+    for (let i = 0; i < 2; i++) { E.act(s, i, { t: 'flip', pos: 0 }); E.act(s, i, { t: 'flip', pos: 1 }); }
+    const t = s.turn, d = s.deck.length;
+    assert.equal(E.act(s, t, { t: 'flip', pos: 0 }), false);
+    assert.equal(E.act(s, t, { t: 'flip', pos: 5 }), free);
+    assert.equal(s.turn, free ? 1 - t : t); assert.equal(s.deck.length, d); assert.equal(count(s), 150);
+  }
+  const s = game(2); E.startGame(s); s.phase = 'play'; s.turn = 0;
+  s.players[0].cards = up([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]); s.players[0].cards[11].up = false;
+  assert.ok(E.act(s, 0, { t: 'flip', pos: 11 })); assert.equal(s.finisher, 0);
+  s.turn = 1; E.act(s, 1, { t: 'draw' }); assert.equal(E.act(s, 1, { t: 'flip', pos: s.players[1].cards.findIndex(c => !c.up) }), false);
+});

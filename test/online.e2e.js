@@ -34,7 +34,7 @@ const srv = http.createServer((q, r) => { const f = path.join(web, q.url === '/'
     const h = document.querySelector('.hint'); if (!h || !h.classList.contains('go')) return '';
     const t = h.textContent, mine = q('.me .card.tap');
     if (t.startsWith('Retourne')) any(mine).click();
-    else if (t.startsWith('À toi')) q(Math.random() < .3 ? '[data-do=pile]' : '[data-do=deck]')[0].click();
+    else if (t.startsWith('À toi')) { if (mine.length && Math.random() < .3) { any(mine).click(); return 'retourne'; } q(Math.random() < .3 ? '[data-do=pile]' : '[data-do=deck]')[0].click(); }
     else if (t.startsWith('Remplace')) Math.random() < .6 ? q('[data-do=pile]')[0].click() : any(mine).click();
     else any(mine).click();
     return t;

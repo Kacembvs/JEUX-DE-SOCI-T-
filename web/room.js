@@ -16,7 +16,7 @@
       Object.assign(this, o);
       this.seen = {}; this.banned = new Set(); this.isHost = true;
       if (o.saved) { this.code = o.saved.code; this.s = o.saved.s; this.rev = o.saved.rev + 50; }
-      else { this.code = o.online ? makeCode() : null; this.s = E.lobby(); this.rev = 1; this.s.players.push(E.newPlayer(o.me.id, cleanName(o.me.name))); }
+      else { this.code = o.online ? makeCode() : null; this.s = E.lobby(); this.s.free = o.free !== false; this.rev = 1; this.s.players.push(E.newPlayer(o.me.id, cleanName(o.me.name))); }
       const now = Date.now();
       for (const p of this.s.players) this.seen[p.id] = now;
       if (this.code) this.relay = new N.Relay(topic(this.code, 'h'), topic(this.code, 's'), m => this.got(m), n => { this.onStatus(n > 0); this.push(); });
@@ -95,6 +95,7 @@
     wake() { const now = Date.now(); for (const p of this.s.players) if (p.online) this.seen[p.id] = now; if (this.relay) this.relay.kick(); this.push(); }
     act(a) { if (E.act(this.s, this.seat(this.me.id), a)) this.push(); }
     react(i) { this.emote(this.seat(this.me.id), i); }
+    setFree(on) { if (this.s.phase === 'lobby') { this.s.free = !!on; this.push(); } }
     addBot() {
       if (this.s.phase !== 'lobby' || this.s.players.length >= E.MAX) return;
       const used = this.s.players.map(p => p.name);
