@@ -42,7 +42,10 @@
   const glow = v => v < 0 ? '#ffd84a' : v === 0 ? '#f1f3ff' : v <= 4 ? '#3fe0ff' : v <= 8 ? '#ffa63d' : '#ff4f7b';
   const STYLES = [['zellige', 'Zellige'], ['neon', 'Néon'], ['bois', 'Bois'], ['arche', 'Arche']];
   let look = STYLES.some(x => x[0] === store.get('look')) ? store.get('look') : 'zellige';
-  $('#fly').dataset.style = look;
+  const BACKS = [['style', 'D\'origine'], ['nuit', 'Bleu nuit'], ['emeraude', 'Vert émeraude'], ['terre', 'Terre cuite']];
+  let back = BACKS.some(x => x[0] === store.get('back')) ? store.get('back') : 'style';
+  const dress = () => Object.assign($('#fly').dataset, { style: look, back });
+  dress();
   const num = v => String(v).replace('-', '−');
   function card(c, o = {}) {
     const tag = o.act ? 'button' : 'div', cls = ['card', o.cls || ''];
@@ -58,7 +61,7 @@
   // ---- Écrans ----
   function home() {
     const saved = store.get('session');
-    app.innerHTML = `<main class="screen" data-style="${look}">
+    app.innerHTML = `<main class="screen" data-style="${look}" data-back="${back}">
       <div class="hero" aria-hidden="true">${card(-2)}${card(7)}${card(7)}${card(7)}${card('h')}</div>
       <h1>Kolonn</h1>
       <p class="lead">Aligne trois cartes identiques, fais-les disparaître et finis avec le moins de points.</p>
@@ -157,7 +160,7 @@
     const [h, go] = hint();
     const vis = shown.length + blanks, cols = vis <= 3 ? vis : vis === 4 ? 2 : 3;
     const choose = mine && V.step === 'choose', drawn = mine && V.step === 'drawn', tossed = drawn && mode === 'drop';
-    app.innerHTML = `<main class="game" data-style="${look}">
+    app.innerHTML = `<main class="game" data-style="${look}" data-back="${back}">
       <div class="bar"><p>${closing() ? `<b class="last">Dernier tour</b> · ${V.finisher === k ? 'tu as' : esc(V.players[V.finisher].name) + ' a'} fini` : `<b>Manche ${Number(V.round)}</b>`}${V.code && !closing() ? ` · partie ${esc(V.code)}` : ''}</p>${V.code ? '<button class="icon" id="micro" data-do="micro"></button>' : ''}<button class="icon" data-do="scores" aria-label="Scores">📋</button><button class="icon" data-do="menu" aria-label="Menu">☰</button></div>
       <section class="others mini ${slid ? 'slide' : ''}" style="--n:${cols}">${shown.map(s => { const p = V.players[s];
         return `<div class="opp ${V.phase === 'play' && V.turn === s ? 'on' : ''} ${p.online ? '' : 'off'}" data-seat="${s}"><header><b>${esc(p.name)}${mark(s)}</b><span>${num(sum(p))} / ${num(Number(p.total))}</span></header>
@@ -196,6 +199,7 @@
       <button class="btn" data-do="quit">${room && room.isHost && V.code ? 'Arrêter la partie pour tous' : 'Quitter la partie'}</button>
       <button class="btn main" data-do="close">Continuer à jouer</button>`;
     if (sheet === 'looks') b = `<h2>Style des cartes</h2><div class="styles">${STYLES.map(([id, nom]) => `<button data-do="look" data-id="${id}" aria-pressed="${id === look}"><span data-style="${id}">${card(-1)}${card(7)}${card('h')}</span>${nom}</button>`).join('')}</div>
+      <h2>Dos des cartes</h2><div class="styles backs">${BACKS.map(([id, nom]) => `<button data-do="back" data-id="${id}" aria-pressed="${id === back}"><span data-style="${look}" data-back="${id}">${card('h')}</span>${nom}</button>`).join('')}</div>
       <p class="lead">Chacun choisit le sien, sans changer celui des autres.</p><button class="btn main" data-do="close">Valider</button>`;
     if (sheet === 'scores' && V) {
       const rank = V.players.map((p, i) => ({ p, i })).sort((a, b) => a.p.total - b.p.total), low = rank[0].p.total;
@@ -286,6 +290,8 @@
     if (!$('#name').value.trim()) { toast('Écris d\'abord ton prénom.'); $('#name').focus(); return false; }
     me.name = v; store.set('name', v); return true;
   }
+  // Garde la position dans la liste quand on change un choix.
+  function redrawSheet() { const a = $('.sheet > div'), y = a ? a.scrollTop : 0; draw(); const b = $('.sheet > div'); if (b) b.scrollTop = y; }
   const actions = {
     bots(d) { bots = Number(d.n); store.set('bots', bots); me.name = $('#name').value; draw(); },
     create() { if (named()) host(true); },
@@ -299,7 +305,7 @@
     chat() { Panel.open(); }, micro() { Panel.micro(); },
     share() { share(V.code); }, addbot() { room.addBot(); }, remove(d) { room.remove(d.id); },
     start() { sheet = null; room.start(); }, next() { sheet = null; room.next(); },
-    looks() { if (!room) me.name = $('#name').value; sheet = 'looks'; draw(); }, look(d) { look = d.id; store.set('look', look); $('#fly').dataset.style = look; draw(); },
+    looks() { if (!room) me.name = $('#name').value; sheet = 'looks'; draw(); }, look(d) { look = d.id; store.set('look', look); dress(); redrawSheet(); }, back(d) { back = d.id; store.set('back', back); dress(); redrawSheet(); },
     rules() { if (!room) me.name = $('#name').value; sheet = 'rules'; draw(); }, menu() { sheet = 'menu'; draw(); }, scores() { sheet = 'scores'; draw(); },
     close() { sheet = null; draw(); }, sound() { sound = !sound; store.set('sound', sound); draw(); beep(660); },
     quit() { if (room) room.leave(); reset(); store.set('session', null); draw(); },
