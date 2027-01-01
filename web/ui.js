@@ -98,8 +98,8 @@
     const end = V.finisher >= 0 ? ' (dernier tour)' : '';
     if (!myTurn()) return [`À ${esc(cur.name)} de jouer${end}`, false];
     if (mode === 'take') return ['Choisis la carte à remplacer', true];
-    if (mode === 'drop') return ['Choisis une carte cachée à retourner', true];
-    if (V.step === 'drawn') return ['Remplace une carte, ou jette-la (défausse)', true];
+    if (mode === 'drop') return ['Maintenant, retourne une carte cachée', true];
+    if (V.step === 'drawn') return ['Remplace une carte ou jette-la', true];
     return [`À toi : pioche ou prends la défausse${end}`, true];
   }
   function table() {
@@ -113,7 +113,7 @@
       return mode === 'take' || (V.step === 'drawn' && (mode !== 'drop' || c === 'h')); };
     const [h, go] = hint();
     const cols = n - 1 <= 3 ? n - 1 : n - 1 === 4 ? 2 : 3;
-    const choose = mine && V.step === 'choose', drawn = mine && V.step === 'drawn';
+    const choose = mine && V.step === 'choose', drawn = mine && V.step === 'drawn', tossed = drawn && mode === 'drop';
     app.innerHTML = `<main class="game ${n > 4 ? 'full' : ''}">
       <div class="bar"><p><b>Manche ${Number(V.round)}</b>${V.code ? ` · partie ${esc(V.code)}` : ''}</p><button class="icon" data-do="scores" aria-label="Scores">📋</button><button class="icon" data-do="menu" aria-label="Menu">☰</button></div>
       <section class="others mini ${n <= 3 ? 'few' : ''}" style="--n:${cols}">${order.map(s => { const p = V.players[s];
@@ -121,8 +121,9 @@
         <div class="grid">${p.cards.map((c, i) => card(c, { slot: s + '-' + i, cls: cls(s, i) })).join('')}</div></div>`; }).join('')}</section>
       <section class="mid"><div class="piles">
         <div class="pile">${card(V.deck || V.pile > 1 ? 'h' : null, { act: 'deck', slot: 'deck', cls: choose && !mode ? 'tap' : '' })}Pioche</div>
-        ${V.drawn !== null ? `<div class="pile">${card(V.drawn, { slot: 'drawn', act: drawn ? 'undrop' : '', cls: drawn && mode !== 'drop' ? 'tap' : '' })}Piochée</div>` : ''}
-        <div class="pile">${card(V.top, { act: 'pile', slot: 'pile', cls: (choose && mode !== 'take') || mode || drawn ? 'tap' : '' })}Défausse</div></div>
+        ${V.drawn !== null ? `<div class="pile">${tossed ? card(null) : card(V.drawn, { slot: 'drawn', cls: drawn ? 'tap' : '' })}Piochée</div>` : ''}
+        <div class="pile">${card(tossed ? V.drawn : V.top, { act: 'pile', slot: 'pile', cls: (choose && mode !== 'take') || mode || drawn ? 'tap' : '' })}Défausse</div>
+        ${drawn ? `<button class="btn toss ${tossed ? 'line' : 'main'}" data-do="pile">${tossed ? 'Reprendre la carte' : 'Jeter la carte'}</button>` : ''}</div>
         <p class="hint ${go ? 'go' : ''}" role="status">${h}</p></section>
       <section class="me" data-seat="${k}"><header><b>${esc(m.name)}</b><span>${num(sum(m))} visibles · total ${num(Number(m.total))}</span></header>
         <div class="grid">${m.cards.map((c, i) => card(c, { act: 'mine', pos: i, slot: k + '-' + i, cls: cls(k, i) + (can(i) && go ? ' tap' : '') })).join('')}</div>
@@ -136,7 +137,7 @@
     if (sheet === 'rules') b = `<h2>Règles du jeu</h2><ol class="rules">
       <li>Chacun a 12 cartes cachées et en retourne 2. Les cartes vont de −2 à 12.</li>
       <li>À ton tour, prends la carte de la défausse et mets-la à la place d'une des tiennes.</li>
-      <li>Ou pioche. Garde la carte à la place d'une des tiennes, ou jette-la et retourne une carte cachée.</li>
+      <li>Ou pioche. Garde la carte à la place d'une des tiennes, ou touche « Jeter la carte » puis retourne une de tes cartes cachées.</li>
       <li>Trois cartes identiques visibles dans une colonne disparaissent.</li>
       <li>Quand un joueur a tout retourné, les autres jouent encore une fois. On compte ensuite les points.</li>
       <li>Celui qui ferme la manche double ses points s'il n'est pas seul à avoir le plus petit score.</li>
@@ -247,7 +248,6 @@
       const m = V.step === 'choose' ? 'take' : 'drop';
       mode = mode === m ? null : m; draw();
     },
-    undrop() { if (mode === 'drop') { mode = null; draw(); } },
     mine(d) {
       const pos = Number(d.pos), c = V.players[mySeat()].cards[pos];
       if (c === null) return;
