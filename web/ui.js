@@ -39,13 +39,17 @@
 
   // ---- Cartes ----
   const tone = v => v < 0 ? ['#10282c', '#ffc247'] : v === 0 ? ['#b7b09d', '#10282c'] : v <= 4 ? [['#9fdcf0', '#7dcbe8', '#5ab6de', '#3a9fd0'][v - 1], '#10282c'] : v <= 8 ? [['#ffd166', '#fbbd4a', '#f6a63a', '#ef8e33'][v - 5], '#10282c'] : [['#e25f4b', '#cf4150', '#b52c55', '#8f1f55'][v - 9], '#fff'];
+  const glow = v => v < 0 ? '#ffd84a' : v === 0 ? '#f1f3ff' : v <= 4 ? '#3fe0ff' : v <= 8 ? '#ffa63d' : '#ff4f7b';
+  const STYLES = [['zellige', 'Zellige'], ['neon', 'Néon'], ['bois', 'Bois'], ['arche', 'Arche']];
+  let look = STYLES.some(x => x[0] === store.get('look')) ? store.get('look') : 'zellige';
+  $('#fly').dataset.style = look;
   const num = v => String(v).replace('-', '−');
   function card(c, o = {}) {
     const tag = o.act ? 'button' : 'div', cls = ['card', o.cls || ''];
     let inner = '', st = '', label = 'carte cachée';
     if (c === null || c === undefined) { cls.push('gone'); label = 'emplacement vide'; }
     else if (c === 'h') cls.push('back');
-    else { const v = Number(c), [k, t] = tone(v); st = `--k:${k};--t:${t}`; inner = `<b>${num(v)}</b>`; label = `carte ${v}`; }
+    else { const v = Number(c), [k, t] = tone(v); st = `--k:${k};--t:${t};--g:${glow(v)}`; inner = `<b>${num(v)}</b>`; label = `carte ${v}`; }
     return `<${tag} class="${cls.join(' ')}" style="${st}" ${o.act ? `data-do="${o.act}" data-pos="${o.pos}"` : ''} ${o.slot ? `data-slot="${o.slot}"` : ''} aria-label="${label}">${inner}</${tag}>`;
   }
   const sum = p => p.cards.reduce((t, c) => t + (typeof c === 'number' ? c : 0), 0);
@@ -54,7 +58,7 @@
   // ---- Écrans ----
   function home() {
     const saved = store.get('session');
-    app.innerHTML = `<main class="screen">
+    app.innerHTML = `<main class="screen" data-style="${look}">
       <div class="hero" aria-hidden="true">${card(-2)}${card(7)}${card(7)}${card(7)}${card('h')}</div>
       <h1>Kolonn</h1>
       <p class="lead">Aligne trois cartes identiques, fais-les disparaître et finis avec le moins de points.</p>
@@ -65,6 +69,7 @@
       <div><p class="lead">S'entraîner contre des robots</p>
         <div class="seg">${[1, 2, 3, 4, 5, 6, 8, 10, 12, 14].map(n => `<button data-do="bots" data-n="${n}" aria-pressed="${n === bots}" aria-label="${n} robots">${n}</button>`).join('')}</div></div>
       <button class="btn line" data-do="solo">Jouer contre ${bots} robot${bots > 1 ? 's' : ''}</button>
+      <button class="btn line" data-do="looks">Style des cartes : ${STYLES.find(x => x[0] === look)[1]}</button>
       <button class="link" data-do="rules">Règles du jeu</button>
     </main>` + sheetHtml();
   }
@@ -152,7 +157,7 @@
     const [h, go] = hint();
     const vis = shown.length + blanks, cols = vis <= 3 ? vis : vis === 4 ? 2 : 3;
     const choose = mine && V.step === 'choose', drawn = mine && V.step === 'drawn', tossed = drawn && mode === 'drop';
-    app.innerHTML = `<main class="game">
+    app.innerHTML = `<main class="game" data-style="${look}">
       <div class="bar"><p>${closing() ? `<b class="last">Dernier tour</b> · ${V.finisher === k ? 'tu as' : esc(V.players[V.finisher].name) + ' a'} fini` : `<b>Manche ${Number(V.round)}</b>`}${V.code && !closing() ? ` · partie ${esc(V.code)}` : ''}</p>${V.code ? '<button class="icon" id="micro" data-do="micro"></button>' : ''}<button class="icon" data-do="scores" aria-label="Scores">📋</button><button class="icon" data-do="menu" aria-label="Menu">☰</button></div>
       <section class="others mini ${slid ? 'slide' : ''}" style="--n:${cols}">${shown.map(s => { const p = V.players[s];
         return `<div class="opp ${V.phase === 'play' && V.turn === s ? 'on' : ''} ${p.online ? '' : 'off'}" data-seat="${s}"><header><b>${esc(p.name)}${mark(s)}</b><span>${num(sum(p))} / ${num(Number(p.total))}</span></header>
@@ -185,10 +190,13 @@
       <p class="lead">À côté de chaque nom : points visibles / total de la partie.</p>
       <button class="btn main" data-do="close">Compris</button>`;
     if (sheet === 'menu') b = `<h2>Menu</h2><button class="btn" data-do="rules">Règles du jeu</button>
+      <button class="btn" data-do="looks">Style des cartes</button>
       <button class="btn" data-do="sound">Son : ${sound ? 'activé' : 'coupé'}</button>
       ${V && V.code ? '<button class="btn" data-do="share">Renvoyer le code</button>' : ''}
       <button class="btn" data-do="quit">${room && room.isHost && V.code ? 'Arrêter la partie pour tous' : 'Quitter la partie'}</button>
       <button class="btn main" data-do="close">Continuer à jouer</button>`;
+    if (sheet === 'looks') b = `<h2>Style des cartes</h2><div class="styles">${STYLES.map(([id, nom]) => `<button data-do="look" data-id="${id}" aria-pressed="${id === look}"><span data-style="${id}">${card(-1)}${card(7)}${card('h')}</span>${nom}</button>`).join('')}</div>
+      <p class="lead">Chacun choisit le sien, sans changer celui des autres.</p><button class="btn main" data-do="close">Valider</button>`;
     if (sheet === 'scores' && V) {
       const rank = V.players.map((p, i) => ({ p, i })).sort((a, b) => a.p.total - b.p.total), low = rank[0].p.total;
       const r = V.players[0].scores.length, from = Math.max(0, r - 4), over = V.phase === 'over', done = V.phase === 'round' || over;
@@ -291,7 +299,8 @@
     chat() { Panel.open(); }, micro() { Panel.micro(); },
     share() { share(V.code); }, addbot() { room.addBot(); }, remove(d) { room.remove(d.id); },
     start() { sheet = null; room.start(); }, next() { sheet = null; room.next(); },
-    rules() { sheet = 'rules'; draw(); }, menu() { sheet = 'menu'; draw(); }, scores() { sheet = 'scores'; draw(); },
+    looks() { if (!room) me.name = $('#name').value; sheet = 'looks'; draw(); }, look(d) { look = d.id; store.set('look', look); $('#fly').dataset.style = look; draw(); },
+    rules() { if (!room) me.name = $('#name').value; sheet = 'rules'; draw(); }, menu() { sheet = 'menu'; draw(); }, scores() { sheet = 'scores'; draw(); },
     close() { sheet = null; draw(); }, sound() { sound = !sound; store.set('sound', sound); draw(); beep(660); },
     quit() { if (room) room.leave(); reset(); store.set('session', null); draw(); },
     emo(d) { const t = Date.now(); if (t - (actions.last || 0) < 700) return; actions.last = t; room.react(Number(d.n)); },
