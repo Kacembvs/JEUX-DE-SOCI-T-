@@ -89,24 +89,30 @@
   const mySeat = () => V.players.findIndex(p => p.id === me.id);
   const myTurn = () => V.phase === 'play' && V.turn === mySeat();
 
+  // Dernier tour : qui a fermé la manche, et qui a déjà joué son tour supplémentaire.
+  const closing = () => V.phase === 'play' && V.finisher >= 0;
+  const turnsFrom = i => (i - V.finisher + V.players.length) % V.players.length;
+  const played = i => closing() && i !== V.finisher && turnsFrom(i) < turnsFrom(V.turn);
+  const mark = i => (closing() ? (i === V.finisher ? ' 🏁' : played(i) ? ' ✓' : '') : '');
+  let revealed = new Set();
+
   function hint() {
     const m = V.players[mySeat()], cur = V.players[V.turn];
     if (hostAway) return ['L\'hôte est absent. La partie reprend à son retour.', false];
     if (!link && V.code) return ['Connexion perdue, reprise en cours.', false];
     if (V.phase === 'flip') return nHid(m) > 10 ? [`Retourne ${nHid(m) - 10} carte${nHid(m) > 11 ? 's' : ''}`, true] : ['Les autres retournent leurs cartes', false];
-    if (V.phase !== 'play') return ['Manche terminée', false];
-    const end = V.finisher >= 0 ? ' (dernier tour)' : '';
-    if (!myTurn()) return [`À ${esc(cur.name)} de jouer${end}`, false];
+    if (V.phase !== 'play') return ['Manche terminée : on retourne tout', false];
+    if (!myTurn()) return [`${played(mySeat()) ? 'Ton dernier tour est joué. ' : ''}À ${esc(cur.name)} de jouer`, false];
     if (mode === 'take') return ['Choisis la carte à remplacer', true];
     if (mode === 'drop') return ['Maintenant, retourne une carte cachée', true];
     if (V.step === 'drawn') return ['Remplace une carte ou jette-la', true];
-    return [`À toi : pioche ou prends la défausse${end}`, true];
+    return [closing() ? 'À toi : c\'est ton dernier tour' : 'À toi : pioche ou prends la défausse', true];
   }
   function table() {
     const k = mySeat(), m = V.players[k], n = V.players.length, mine = myTurn();
     const order = []; for (let i = 1; i < n; i++) order.push((k + i) % n);
     const ev = V.ev && V.ev.n !== lastEv ? V.ev : null;
-    const cls = (s, i) => (ev && V.players[s].cards[i] !== null && ev.seat === s && ev.pos === i ? (ev.k === 'flip' || ev.k === 'drop' ? 'pop' : 'hot') : '');
+    const cls = (s, i) => (revealed.has(s + '-' + i) ? 'pop' : ev && V.players[s].cards[i] !== null && ev.seat === s && ev.pos === i ? (ev.k === 'flip' || ev.k === 'drop' ? 'pop' : 'hot') : '');
     const can = i => { const c = m.cards[i]; if (c === null) return false;
       if (V.phase === 'flip') return c === 'h' && nHid(m) > 10;
       if (!mine) return false;
@@ -115,9 +121,9 @@
     const cols = n - 1 <= 3 ? n - 1 : n - 1 === 4 ? 2 : 3;
     const choose = mine && V.step === 'choose', drawn = mine && V.step === 'drawn', tossed = drawn && mode === 'drop';
     app.innerHTML = `<main class="game ${n > 4 ? 'full' : ''}">
-      <div class="bar"><p><b>Manche ${Number(V.round)}</b>${V.code ? ` · partie ${esc(V.code)}` : ''}</p><button class="icon" data-do="scores" aria-label="Scores">📋</button><button class="icon" data-do="menu" aria-label="Menu">☰</button></div>
+      <div class="bar"><p>${closing() ? `<b class="last">Dernier tour</b> · ${V.finisher === k ? 'tu as' : esc(V.players[V.finisher].name) + ' a'} fini` : `<b>Manche ${Number(V.round)}</b>`}${V.code && !closing() ? ` · partie ${esc(V.code)}` : ''}</p><button class="icon" data-do="scores" aria-label="Scores">📋</button><button class="icon" data-do="menu" aria-label="Menu">☰</button></div>
       <section class="others mini ${n <= 3 ? 'few' : ''}" style="--n:${cols}">${order.map(s => { const p = V.players[s];
-        return `<div class="opp ${V.phase === 'play' && V.turn === s ? 'on' : ''} ${p.online ? '' : 'off'}" data-seat="${s}"><header><b>${esc(p.name)}</b><span>${num(sum(p))} / ${num(Number(p.total))}</span></header>
+        return `<div class="opp ${V.phase === 'play' && V.turn === s ? 'on' : ''} ${p.online ? '' : 'off'}" data-seat="${s}"><header><b>${esc(p.name)}${mark(s)}</b><span>${num(sum(p))} / ${num(Number(p.total))}</span></header>
         <div class="grid">${p.cards.map((c, i) => card(c, { slot: s + '-' + i, cls: cls(s, i) })).join('')}</div></div>`; }).join('')}</section>
       <section class="mid"><div class="piles">
         <div class="pile">${card(V.deck || V.pile > 1 ? 'h' : null, { act: 'deck', slot: 'deck', cls: choose && !mode ? 'tap' : '' })}Pioche</div>
@@ -125,7 +131,7 @@
         <div class="pile">${card(tossed ? V.drawn : V.top, { act: 'pile', slot: 'pile', cls: (choose && mode !== 'take') || mode || drawn ? 'tap' : '' })}Défausse</div>
         ${drawn ? `<button class="btn toss ${tossed ? 'line' : 'main'}" data-do="pile">${tossed ? 'Reprendre la carte' : 'Jeter la carte'}</button>` : ''}</div>
         <p class="hint ${go ? 'go' : ''}" role="status">${h}</p></section>
-      <section class="me" data-seat="${k}"><header><b>${esc(m.name)}</b><span>${num(sum(m))} visibles · total ${num(Number(m.total))}</span></header>
+      <section class="me" data-seat="${k}"><header><b>${esc(m.name)}${mark(k)}</b><span>${num(sum(m))} visibles · total ${num(Number(m.total))}</span></header>
         <div class="grid">${m.cards.map((c, i) => card(c, { act: 'mine', pos: i, slot: k + '-' + i, cls: cls(k, i) + (can(i) && go ? ' tap' : '') })).join('')}</div>
         ${V.code ? `<div class="emo">${EMO.map((e, i) => `<button data-do="emo" data-n="${i}" aria-label="Réaction ${e}">${e}</button>`).join('')}</div>` : ''}</section>
     </main>` + sheetHtml();
@@ -139,7 +145,7 @@
       <li>À ton tour, prends la carte de la défausse et mets-la à la place d'une des tiennes.</li>
       <li>Ou pioche. Garde la carte à la place d'une des tiennes, ou touche « Jeter la carte » puis retourne une de tes cartes cachées.</li>
       <li>Trois cartes identiques visibles dans une colonne disparaissent.</li>
-      <li>Quand un joueur a tout retourné, les autres jouent encore une fois. On compte ensuite les points.</li>
+      <li>Quand un joueur a tout retourné, les autres jouent encore une seule fois. Les cartes restées cachées sont ensuite retournées et comptées.</li>
       <li>Celui qui ferme la manche double ses points s'il n'est pas seul à avoir le plus petit score.</li>
       <li>La partie s'arrête dès qu'un joueur atteint 100. Le plus petit total gagne.</li></ol>
       <p class="lead">À côté de chaque nom : points visibles / total de la partie.</p>
@@ -185,8 +191,11 @@
     const key = JSON.stringify([v.phase, v.ev && v.ev.n, v.turn, v.players.map(p => [p.id, p.online, p.auto, p.name])]);
     if (key === onView.key && prev) return;
     onView.key = key;
-    draw();
-    if (ended && !was) { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => { $('#toast').classList.remove('on'); sheet = 'scores'; draw(); beep(520, 660, 780); }, 2200); }
+    // Cartes restées cachées, retournées d'office au décompte : on les montre en train de se retourner.
+    revealed = new Set();
+    if (ended && prev && prev.phase === 'play') v.players.forEach((p, s) => p.cards.forEach((c, i) => { if (typeof c === 'number' && prev.players[s] && prev.players[s].cards[i] === 'h') revealed.add(s + '-' + i); }));
+    draw(); revealed = new Set();
+    if (ended && !was) { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => { $('#toast').classList.remove('on'); sheet = 'scores'; draw(); beep(520, 660, 780); }, 4000); }
     if (fresh) {
       const slot = e.seat + '-' + e.pos;
       if (e.k === 'draw') { fly(before.deck, rect('drawn'), v.drawn); beep(330); }
@@ -194,7 +203,7 @@
       if (e.k === 'drop') { fly(before.drawn, rect('pile'), e.out); beep(300); }
       if (e.k === 'flip') beep(420);
       if (e.clear) { beep(523, 659, 784, 1046); toast(`${v.players[e.seat].name} retire une colonne`); }
-      else if (e.closed) toast(`${v.players[e.seat].name} ferme la manche : dernier tour`);
+      else if (e.closed) toast(v.players[e.seat].id === me.id ? 'Tu as fini : les autres jouent encore une fois.' : `${v.players[e.seat].name} a fini : il te reste un tour.`);
       lastEv = e.n;
     }
     if (myTurn() && v.step === 'choose' && (!prev || prev.turn !== v.turn || prev.phase !== 'play')) { setTimeout(() => beep(660, 880), 350); if (navigator.vibrate) try { navigator.vibrate(40); } catch (x) { /* rien */ } }

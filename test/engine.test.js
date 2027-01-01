@@ -58,3 +58,17 @@ test('pioche vide : la défausse est remélangée', () => {
   s.discard = s.deck.splice(0).concat(s.discard); const top = s.discard.at(-1);
   assert.ok(E.act(s, 0, { t: 'draw' })); assert.deepEqual(s.discard, [top]); assert.equal(count(s), 150);
 });
+
+test('après la fermeture, chaque autre joueur joue exactement une fois', () => {
+  for (let n = 2; n <= 6; n++) for (let g = 0; g < 60; g++) {
+    const s = game(n); E.startGame(s); let extra = null;
+    while (s.phase === 'flip' || s.phase === 'play') {
+      const seat = s.phase === 'flip' ? s.players.findIndex(p => E.hiddenCount(p) > 10) : s.turn;
+      const closed = s.finisher >= 0, n0 = s.turn;
+      E.act(s, seat, E.botMove(s, seat));
+      if (closed && (s.turn !== n0 || s.phase !== 'play')) extra[seat]++;
+      if (!closed && s.finisher >= 0) extra = Array(n).fill(0);
+    }
+    assert.deepEqual(extra, extra.map((_, i) => (i === s.finisher ? 0 : 1)));
+  }
+});
