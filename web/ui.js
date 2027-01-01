@@ -10,7 +10,7 @@
   };
   const me = { id: store.get('id') || 'u' + Net.rid(12), name: store.get('name') || '' };
   store.set('id', me.id);
-  let sound = store.get('sound') !== false, bots = store.get('bots') || 3, free = store.get('free') !== false;
+  let sound = store.get('sound') !== false, bots = store.get('bots') || 3;
   let room = null, V = null, mode = null, link = false, hostAway = false, sheet = null, lastEv = 0, sheetTimer = 0, joining = null;
 
   // ---- Petits services ----
@@ -51,8 +51,6 @@
   const sum = p => p.cards.reduce((t, c) => t + (typeof c === 'number' ? c : 0), 0);
   const nHid = p => p.cards.filter(c => c === 'h').length;
 
-  const freeBtn = on => `<button class="btn line opt" data-do="free" aria-pressed="${on}">Retourner une carte sans piocher : <b>${on ? 'oui' : 'non'}</b></button>`;
-
   // ---- Écrans ----
   function home() {
     const saved = store.get('session');
@@ -66,7 +64,6 @@
       <div class="row"><label>Code reçu d'un ami<input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"></label><button class="btn" data-do="join">Rejoindre</button></div>`}
       <div><p class="lead">S'entraîner contre des robots</p>
         <div class="seg">${[1, 2, 3, 4, 5].map(n => `<button data-do="bots" data-n="${n}" aria-pressed="${n === bots}" aria-label="${n} robots">${n}</button>`).join('')}</div></div>
-      ${freeBtn(free)}
       <button class="btn line" data-do="solo">Jouer contre ${bots} robot${bots > 1 ? 's' : ''}</button>
       <button class="link" data-do="rules">Règles du jeu</button>
     </main>` + sheetHtml();
@@ -84,7 +81,6 @@
       ${link ? '' : '<p class="lead">Connexion en cours. Les amis pourront entrer dès qu\'elle sera établie.</p>'}
       <ul class="seats">${V.players.map((p, i) => `<li><span>${esc(p.name)}</span><small>${i === 0 ? 'hôte' : p.bot ? 'robot' : p.online ? 'prêt' : 'absent'}</small>${host && i ? `<button class="icon" data-do="remove" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">✕</button>` : ''}</li>`).join('')}
       ${n < E.MAX ? `<li class="free">${E.MAX - n} place${E.MAX - n > 1 ? 's' : ''} libre${E.MAX - n > 1 ? 's' : ''}</li>` : ''}</ul>
-      ${host ? freeBtn(V.free) : `<p class="lead">Retourner une carte sans piocher : ${V.free ? 'oui' : 'non'}</p>`}
       ${host ? `<button class="btn line" data-do="addbot" ${n >= E.MAX ? 'disabled' : ''}>Ajouter un robot</button>
         <button class="btn main push" data-do="start" ${n < 2 ? 'disabled' : ''}>Commencer à ${n}</button>`
       : '<p class="lead push">L\'hôte lance la partie quand tout le monde est là.</p>'}
@@ -103,8 +99,8 @@
     if (!myTurn()) return [`À ${esc(cur.name)} de jouer${end}`, false];
     if (mode === 'take') return ['Choisis la carte à remplacer', true];
     if (mode === 'drop') return ['Choisis une carte cachée à retourner', true];
-    if (V.step === 'drawn') return ['Remplace une carte, ou touche la défausse', true];
-    return [`À toi : ${V.free ? 'prends ou retourne une carte' : 'pioche ou prends la défausse'}${end}`, true];
+    if (V.step === 'drawn') return ['Remplace une carte, ou jette-la (défausse)', true];
+    return [`À toi : pioche ou prends la défausse${end}`, true];
   }
   function table() {
     const k = mySeat(), m = V.players[k], n = V.players.length, mine = myTurn();
@@ -114,7 +110,7 @@
     const can = i => { const c = m.cards[i]; if (c === null) return false;
       if (V.phase === 'flip') return c === 'h' && nHid(m) > 10;
       if (!mine) return false;
-      return mode === 'take' || (V.free && V.step === 'choose' && c === 'h') || (V.step === 'drawn' && (mode !== 'drop' || c === 'h')); };
+      return mode === 'take' || (V.step === 'drawn' && (mode !== 'drop' || c === 'h')); };
     const [h, go] = hint();
     const cols = n - 1 <= 3 ? n - 1 : n - 1 === 4 ? 2 : 3;
     const choose = mine && V.step === 'choose', drawn = mine && V.step === 'drawn';
@@ -141,7 +137,6 @@
       <li>Chacun a 12 cartes cachées et en retourne 2. Les cartes vont de −2 à 12.</li>
       <li>À ton tour, prends la carte de la défausse et mets-la à la place d'une des tiennes.</li>
       <li>Ou pioche. Garde la carte à la place d'une des tiennes, ou jette-la et retourne une carte cachée.</li>
-      ${(V ? V.free : free) ? '<li>Ou retourne directement une de tes cartes cachées, sans piocher. C\'est une variante, que l\'hôte peut couper.</li>' : ''}
       <li>Trois cartes identiques visibles dans une colonne disparaissent.</li>
       <li>Quand un joueur a tout retourné, les autres jouent encore une fois. On compte ensuite les points.</li>
       <li>Celui qui ferme la manche double ses points s'il n'est pas seul à avoir le plus petit score.</li>
@@ -186,7 +181,7 @@
     const ended = v.phase === 'round' || v.phase === 'over', was = prev && prev.phase === v.phase;
     if (!ended && prev && (prev.phase === 'round' || prev.phase === 'over')) { clearTimeout(sheetTimer); sheet = null; }
     // Rien de neuf : on ne redessine pas, pour ne pas couper un toucher en cours.
-    const key = JSON.stringify([v.phase, v.free, v.ev && v.ev.n, v.turn, v.players.map(p => [p.id, p.online, p.auto, p.name])]);
+    const key = JSON.stringify([v.phase, v.ev && v.ev.n, v.turn, v.players.map(p => [p.id, p.online, p.auto, p.name])]);
     if (key === onView.key && prev) return;
     onView.key = key;
     draw();
@@ -215,7 +210,7 @@
   function reset() { room = V = mode = sheet = joining = null; link = hostAway = false; lastEv = 0; onView.key = ''; clearTimeout(sheetTimer); }
   function host(online, saved) {
     reset(); link = !online;
-    room = new Room.Host({ me, online, saved, free, onView: v => onView(v), onStatus, onEmote, save: d => store.set('session', Object.assign({ role: 'host' }, d)) });
+    room = new Room.Host({ me, online, saved, onView: v => onView(v), onStatus, onEmote, save: d => store.set('session', Object.assign({ role: 'host' }, d)) });
     return room;
   }
   function guest(code) {
@@ -232,7 +227,6 @@
   }
   const actions = {
     bots(d) { bots = Number(d.n); store.set('bots', bots); me.name = $('#name').value; draw(); },
-    free() { if (room) { if (!room.isHost) return; free = !V.free; } else { free = !free; me.name = $('#name').value; } store.set('free', free); if (room) room.setFree(free); else draw(); },
     create() { if (named()) host(true); },
     join() {
       const c = $('#code').value.toUpperCase().replace(/[^A-Z]/g, '');
@@ -259,11 +253,7 @@
       if (c === null) return;
       if (V.phase === 'flip') { if (c === 'h') room.act({ t: 'flip', pos }); return; }
       if (!myTurn()) return;
-      if (V.step === 'choose') {
-        if (mode === 'take') return room.act({ t: 'take', pos });
-        if (V.free && c === 'h') return room.act({ t: 'flip', pos });
-        return toast(V.free ? 'Cette carte est déjà visible. Touche la pioche ou la défausse pour la remplacer.' : 'Touche d\'abord la pioche ou la défausse.');
-      }
+      if (V.step === 'choose') return mode === 'take' ? room.act({ t: 'take', pos }) : toast('Touche d\'abord la pioche ou la défausse.');
       if (mode === 'drop') return c === 'h' ? room.act({ t: 'drop', pos }) : toast('Choisis une carte encore cachée.');
       room.act({ t: 'swap', pos });
     }
