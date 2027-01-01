@@ -3,7 +3,7 @@
   'use strict';
   const E = root.Engine, N = root.Net;
   const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-  const BOTS = ['Nora', 'Hugo', 'Maya', 'Léon', 'Zoé', 'Sami'];
+  const BOTS = ['Nora', 'Hugo', 'Maya', 'Léon', 'Zoé', 'Sami', 'Inès', 'Paul', 'Aya', 'Tom', 'Lina', 'Omar', 'Rose', 'Karim', 'Julie'];
   const AWAY = 14000, TAKEOVER = 30000;
   const topic = (code, way) => `kolonn/v1/${code}/${way}`;
   const makeCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => LETTERS[b % LETTERS.length]).join('');
@@ -19,7 +19,8 @@
       else { this.code = o.online ? makeCode() : null; this.s = E.lobby(); this.rev = 1; this.s.players.push(E.newPlayer(o.me.id, cleanName(o.me.name))); }
       const now = Date.now();
       for (const p of this.s.players) this.seen[p.id] = now;
-      if (this.code) this.relay = new N.Relay(topic(this.code, 'h'), topic(this.code, 's'), m => this.got(m), n => { this.onStatus(n > 0); this.push(); });
+      if (this.code) this.relay = new N.Relay([topic(this.code, 'h'), topic(this.code, 't')], topic(this.code, 's'), m => this.got(m), n => { this.onStatus(n > 0); this.push(); });
+      if (this.code) this.talk = new root.Talk({ me: this.me, host: true, players: () => this.s.players, send: m => this.relay && this.relay.send(m, topic(this.code, 't')), sendKey: m => this.relay && this.relay.send(m) });
       this.beat = setInterval(() => this.presence(), 4000);
       this.ticker = setInterval(() => this.tick(), root.KOLONN_BOT_MS || 1150);
       this.push();
@@ -27,12 +28,14 @@
     seat(id) { return this.s.players.findIndex(p => p.id === id); }
     push() {
       this.rev++;
+      if (this.s.turn !== this.lastTurn) { this.lastTurn = this.s.turn; this.turnAt = Date.now(); }
       const v = Object.assign(E.view(this.s), { t: 'state', rev: this.rev, code: this.code });
       if (this.relay) this.relay.send(v);
       this.save({ code: this.code, s: this.s, rev: this.rev });
       this.onView(v);
     }
     got(m) {
+      if (m.t === 'x' || m.t === 'v') return this.talk.got(m);
       const id = cleanId(m.id);
       if (!id || id === this.me.id) return;
       let k = this.seat(id);
@@ -43,8 +46,10 @@
           if (this.s.players.length >= E.MAX) return this.relay.send({ t: 'no', to: id, why: 'full' });
           this.s.players.push(E.newPlayer(id, cleanName(m.name)));
           this.seen[id] = Date.now();
+          this.talk.hello(this.s.players[this.s.players.length - 1], m);
           return this.push();
         }
+        this.talk.hello(this.s.players[k], m);
         const p = this.s.players[k], back = !p.online || p.auto;
         this.seen[id] = Date.now();
         if (back) { p.online = true; p.auto = false; }
@@ -87,6 +92,8 @@
         s.players.forEach((p, i) => { if (p.bot || p.auto) { const a = E.botMove(s, i); if (a) moved = E.act(s, i, a) || moved; } });
         if (moved) this.push();
       } else if (s.phase === 'play') {
+        // À plus de 6, l'écran change de table : on laisse le temps de la voir arriver.
+        if (s.players.length > 6 && Date.now() - this.turnAt < (root.KOLONN_BOT_MS || 1150) * 1.3) return;
         const p = s.players[s.turn];
         if (p.bot || p.auto) { const a = E.botMove(s, s.turn); if (a && E.act(s, s.turn, a)) this.push(); }
       }
@@ -104,13 +111,13 @@
     remove(id) {
       const k = this.seat(id);
       if (this.s.phase !== 'lobby' || k < 1) return;
-      if (!this.s.players[k].bot) { this.banned.add(id); this.relay.send({ t: 'no', to: id, why: 'kicked' }); }
+      if (!this.s.players[k].bot) { this.banned.add(id); this.relay.send({ t: 'no', to: id, why: 'kicked' }); this.talk.newKey(); }
       this.s.players.splice(k, 1); this.push();
     }
     start() { if (this.s.players.length >= 2 && (this.s.phase === 'lobby' || this.s.phase === 'over')) { E.startGame(this.s); this.push(); } }
     next() { if (this.s.phase === 'round') { E.deal(this.s); this.push(); } }
     leave() { if (this.relay) this.relay.send({ t: 'end' }); this.stop(); }
-    stop() { clearInterval(this.beat); clearInterval(this.ticker); const r = this.relay; if (r) setTimeout(() => r.close(), 300); this.relay = null; }
+    stop() { if (this.talk) this.talk.close(); clearInterval(this.beat); clearInterval(this.ticker); const r = this.relay; if (r) setTimeout(() => r.close(), 300); this.relay = null; }
   }
 
   class Guest {
@@ -118,16 +125,20 @@
     constructor(o) {
       Object.assign(this, o);
       this.isHost = false; this.rev = 0; this.aid = Date.now(); this.last = 0; this.pending = null;
-      this.relay = new N.Relay(topic(o.code, 's'), topic(o.code, 'h'), m => this.got(m), n => { this.onStatus(n > 0); if (n) this.hi(true); });
+      this.players = [];
+      this.talk = new root.Talk({ me: this.me, host: false, players: () => this.players, send: m => this.relay.send(m, topic(o.code, 't')) });
+      this.relay = new N.Relay([topic(o.code, 's'), topic(o.code, 't')], topic(o.code, 'h'), m => this.got(m), n => { this.onStatus(n > 0); if (n) this.hi(true); });
       this.beat = setInterval(() => { this.hi(!this.last); this.onHostAway(this.last > 0 && Date.now() - this.last > AWAY); }, 4000);
       this.retry = setInterval(() => { if (this.pending) this.relay.send(this.pending); }, 1800);
     }
-    hi(need) { this.relay.send({ t: 'hi', id: this.me.id, name: cleanName(this.me.name), need: !!need }); }
+    hi(need) { this.relay.send({ t: 'hi', id: this.me.id, name: cleanName(this.me.name), need: !!need, pk: this.talk.pub, k: this.talk.kid }); }
     got(m) {
+      if (m.t === 'x' || m.t === 'v') return this.talk.got(m);
+      if (m.t === 'key') return this.talk.gotKey(m);
       if (m.t === 'state' && Number.isInteger(m.rev) && Array.isArray(m.players)) {
         this.last = Date.now();
         if (m.rev <= this.rev) return;
-        this.rev = m.rev;
+        this.rev = m.rev; this.players = m.players;
         const mine = m.players.find(p => p.id === this.me.id);
         if (!mine) return;
         if (this.pending && mine.ack >= this.pending.aid) this.pending = null;
@@ -140,7 +151,7 @@
     react(i) { this.relay.send({ t: 'emo', id: this.me.id, i }); }
     wake() { this.relay.kick(); this.hi(true); }
     leave() { this.relay.send({ t: 'bye', id: this.me.id }); this.stop(); }
-    stop() { clearInterval(this.beat); clearInterval(this.retry); const r = this.relay; setTimeout(() => r.close(), 300); }
+    stop() { this.talk.close(); clearInterval(this.beat); clearInterval(this.retry); const r = this.relay; setTimeout(() => r.close(), 300); }
   }
   root.Room = { Host, Guest, cleanName, LETTERS };
 })(globalThis);

@@ -17,7 +17,7 @@ const { chromium } = require('playwright'), assert = require('assert'), path = r
         await p.tap('[data-do=deck]'); await p.waitForSelector('.toss');
         const hid = await p.locator('.me .back').count();
         await p.tap(hid ? '.me .back >> nth=0' : '.me .card.tap >> nth=0');
-        await p.waitForFunction(() => /Ton dernier tour est joué|terminée/.test(document.querySelector('.hint').textContent));
+        await p.waitForFunction(() => /Dernier tour joué|terminée/.test(document.querySelector('.hint').textContent));
         if (out) await p.screenshot({ path: `${out}/d${seen}b.png` });
         await p.waitForFunction(() => /terminée/.test(document.querySelector('.hint').textContent));
         assert.equal(await p.locator('.card.back').count(), 1 /* la pioche */);
@@ -26,7 +26,7 @@ const { chromium } = require('playwright'), assert = require('assert'), path = r
       }
       // Jeu lent : on remplace une carte visible, pour laisser un robot fermer.
       await p.tap('[data-do=deck]'); await p.waitForSelector('.toss'); await p.tap('.me .card.tap:not(.back) >> nth=0');
-      await p.waitForFunction(() => !document.querySelector('.toss'));
+      await p.waitForFunction(() => !document.querySelector('.toss:not(.ghost)'));
     }
     await p.context().close();
   }

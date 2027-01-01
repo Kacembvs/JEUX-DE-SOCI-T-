@@ -1,7 +1,9 @@
 package com.kolonn.game;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -10,6 +12,8 @@ import android.os.Bundle;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -24,6 +28,7 @@ import java.io.IOException;
 public class MainActivity extends Activity {
     private static final String HOST = "kolonn.local";
     private WebView web;
+    private PermissionRequest micRequest;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -51,6 +56,13 @@ public class MainActivity extends Activity {
             }
         });
 
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest r) {
+                runOnUiThread(() -> askMic(r));
+            }
+        });
+
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(0x14, 0x3b, 0x41));
         root.addView(web);
@@ -65,6 +77,30 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    /** Le jeu demande le micro (message vocal ou appel) : on passe par l'autorisation d'Android. */
+    private void askMic(PermissionRequest r) {
+        boolean onlyMic = r.getResources().length == 1 && PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r.getResources()[0]);
+        if (!onlyMic || !HOST.equals(r.getOrigin().getHost())) {
+            r.deny();
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            r.grant(r.getResources());
+        } else {
+            if (micRequest != null) micRequest.deny();
+            micRequest = r;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        PermissionRequest r = micRequest;
+        micRequest = null;
+        if (r == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources());
+        else r.deny();
     }
 
     private WebResourceResponse asset(Uri uri) {

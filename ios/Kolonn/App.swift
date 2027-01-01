@@ -21,7 +21,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 
 /// Affiche le jeu embarqué dans l'application (dossier web/). Aucun site n'est ouvert.
-final class GameController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
+final class GameController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private let table = UIColor(red: 0x14 / 255, green: 0x3b / 255, blue: 0x41 / 255, alpha: 1)
     private var web: WKWebView!
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
@@ -31,6 +31,7 @@ final class GameController: UIViewController, WKScriptMessageHandler, WKNavigati
         view.backgroundColor = table
         let conf = WKWebViewConfiguration()
         conf.setURLSchemeHandler(GameFiles(), forURLScheme: "kolonn")
+        conf.allowsInlineMediaPlayback = true
         conf.mediaTypesRequiringUserActionForPlayback = []
         conf.userContentController.add(self, name: "share")
         web = WKWebView(frame: view.bounds, configuration: conf)
@@ -41,9 +42,34 @@ final class GameController: UIViewController, WKScriptMessageHandler, WKNavigati
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.bounces = false
         web.navigationDelegate = self
+        web.uiDelegate = self
         view.addSubview(web)
         start()
+        #if DEBUG
+        diagnose()
+        #endif
     }
+
+    // Le jeu embarqué peut utiliser le micro ; iOS demande quand même son accord au joueur la première fois.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(type == .microphone && origin.protocol == "kolonn" ? .grant : .deny)
+    }
+
+    #if DEBUG
+    // Pour la construction sur GitHub : note ce que le moteur web de l'iPhone sait faire.
+    private func diagnose() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            let js = "let r={securise:isSecureContext,ecran:!!document.querySelector('.screen'),appel:typeof RTCPeerConnection,micro:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia),vocal:typeof MediaRecorder,formats:typeof MediaRecorder==='undefined'?[]:['audio/webm;codecs=opus','audio/mp4'].filter(t=>MediaRecorder.isTypeSupported(t))};try{r.chiffrement=await Talk.selfTest()}catch(e){r.chiffrement=String(e)};return JSON.stringify(r)"
+            self.web.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+                let text: String
+                switch result { case .success(let v): text = "\(v)"; case .failure(let e): text = "erreur \(e)" }
+                let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                try? text.write(to: dir.appendingPathComponent("diag.txt"), atomically: true, encoding: .utf8)
+            }
+        }
+    }
+    #endif
 
     private func start() { web.load(URLRequest(url: URL(string: "kolonn://app/index.html")!)) }
 

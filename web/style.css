@@ -4,10 +4,9 @@
 :root {
   --table: #143b41; --table-2: #0e2d32; --line: #2d5960; --panel: #1c4a51;
   --cream: #fbf5e6; --ink: #10282c; --soft: #b5cfd0; --gold: #ffc247;
-  --c: min(19.5vw, 9.4vh); --m: min(6.2vw, 3.3vh);
+  --c: 70px; --m: 22px;
   color-scheme: dark;
 }
-@supports (height: 1dvh) { :root { --c: min(19.5vw, 9.4dvh); --m: min(6.2vw, 3.3dvh); } }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
 body { background: var(--table); color: var(--cream); font: 500 16px/1.4 Texte, system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
@@ -65,37 +64,41 @@ input { width: 100%; min-height: 52px; margin-top: 4px; padding: 0 16px; border:
 .game { height: 100%; display: grid; grid-template: auto auto 1fr auto / minmax(0, 1fr); gap: 6px; max-width: 620px; margin: 0 auto; }
 .bar { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--soft); }
 .bar p { flex: 1; } .bar b { color: var(--cream); } .bar b.last { color: var(--ink); background: var(--gold); padding: 3px 8px; border-radius: 8px; }
-.others { display: grid; grid-template-columns: repeat(var(--n), auto); justify-content: center; gap: 6px; align-content: start; }
+.others { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); justify-content: center; gap: 6px; align-content: start; }
 .opp { position: relative; padding: 4px 6px 6px; border-radius: 12px; background: var(--table-2); box-shadow: inset 0 0 0 2px transparent; }
 .opp.on { box-shadow: inset 0 0 0 2px var(--gold); } .opp.off { opacity: .6; }
 .opp header { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; line-height: 1.5; }
-.opp header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: calc(var(--m) * 3); }
-.opp header span { color: var(--soft); }
+.opp header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opp header span { color: var(--soft); white-space: nowrap; }
 .grid { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: max(3px, calc(var(--c) * .07)); }
 .mini .grid { gap: 3px; }
-.others.few { --m: min(9vw, 4.4vh); }
 .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 0; }
 .piles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; align-items: center; }
 .btn.toss { flex: 0 0 auto; width: min(250px, 80vw); min-height: 46px; }
-.game.full .btn.toss { width: 96px; padding: 0 6px; font-size: 14px; line-height: 1.2; }
 .pile { display: grid; justify-items: center; gap: 3px; font-size: 12px; color: var(--soft); padding: 0; }
 .pile .card { --w: calc(var(--c) * .92); }
-.hint { text-align: center; font-weight: 700; min-height: 1.4em; padding: 0 8px; line-height: 1.3; }
+.hint { text-align: center; font-weight: 700; font-size: min(16px, 4.2vw); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; line-height: 1.4; flex: none; }
 .hint.go { color: var(--gold); }
-.me { padding-bottom: 2px; }
-.me > header { display: flex; align-items: center; gap: 10px; max-width: calc(var(--c) * 4.25); margin: 0 auto 5px; font-size: 14px; }
+.me { padding-bottom: 2px; min-width: 0; }
+.me > header { display: flex; align-items: center; gap: 10px; max-width: max(calc(var(--c) * 4.25), min(290px, 100%)); margin: 0 auto 5px; font-size: 14px; }
 .me > header b { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .me > header span { color: var(--soft); white-space: nowrap; }
 .emo { display: flex; justify-content: center; gap: 2px; margin-top: 4px; }
-.emo button { width: 46px; height: 44px; font-size: 21px; }
+.emo button { width: 44px; height: 44px; font-size: 21px; }
 .bubble { position: absolute; z-index: 5; font-size: 40px; pointer-events: none; animation: rise 1.9s ease-out forwards; }
 @keyframes rise { 0% { transform: translate(-50%, 0) scale(.4); opacity: 0; } 15% { transform: translate(-50%, -14px) scale(1.15); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(-50%, -54px); opacity: 0; } }
 #fly { position: fixed; inset: 0; pointer-events: none; z-index: 8; }
 #fly .card { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 8px 18px #0006; }
 
-.game.full { --c: min(19.5vw, 7.7vh); --m: min(6.2vw, 2.75vh); }
-.game.full .pile .card { --w: calc(var(--c) * .86); }
-.game.full .mid { gap: 3px; }
-@media (max-height: 700px) and (orientation: portrait) { .piles { flex-wrap: nowrap; gap: 12px; } .btn.toss { width: 92px; padding: 0 4px; font-size: 14px; line-height: 1.2; } .game.full { --c: 7vh; --m: 2.55vh; gap: 3px; } .game.full .opp { padding: 2px 5px 4px; } .game.full .emo { margin-top: 0; } .game.full .piles { font-size: 11px; } }
+
+.btn.toss { min-height: 44px; } .btn.toss.ghost { visibility: hidden; }
+.game.tight .piles { flex-wrap: nowrap; gap: 12px; } .game.tight .btn.toss { width: 88px; padding: 0 4px; font-size: 14px; line-height: 1.2; } .game.tight .btn.toss.ghost { display: none; }
+.game.tight .mid { gap: 3px; }
+.opp.blank { visibility: hidden; }
+.others.slide .opp { animation: slide .35s ease-out; } @keyframes slide { 0% { transform: translateX(36px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.pages { grid-column: 1 / -1; display: flex; justify-content: center; gap: 6px; }
+.pages button { min-width: 52px; min-height: 30px; padding: 0 8px; border-radius: 9px; background: var(--table-2); color: var(--soft); font-size: 13px; font-weight: 700; }
+.pages button[aria-pressed=true] { background: var(--cream); color: var(--ink); } .pages button.on { box-shadow: 0 0 0 2px var(--gold); }
+.stick { position: sticky; bottom: 0; z-index: 2; }
 
 /* Feuilles */
 .sheet { position: fixed; inset: 0; z-index: 10; background: #071c20cc; display: flex; align-items: flex-end; justify-content: center; }
@@ -109,12 +112,29 @@ th:first-child, td:first-child { text-align: left; } td:last-child { font-weight
 #toast.on { opacity: 1; }
 
 @media (orientation: landscape) and (max-height: 600px) {
-  :root, .game.full { --c: min(9vw, 14.6vh); --m: min(3vw, 6.2vh); }
-  .game { max-width: none; grid-template: auto 1fr auto / minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; }
-  .bar { grid-column: 1; } .others { grid-column: 1; grid-row: 2 / 4; align-content: center; } .others.few { --m: min(4vw, 8vh); }
-  .mid { grid-column: 2; grid-row: 1 / 3; gap: 2px; } .pile .card, .game.full .pile .card { --w: calc(var(--c) * .68); } .piles { gap: 14px; flex-wrap: nowrap; } .btn.toss { width: 96px; padding: 0 6px; font-size: 14px; line-height: 1.2; } .pile { font-size: 11px; line-height: 1.2; }
-  .me { grid-column: 2; grid-row: 3; } .emo { position: fixed; right: 4px; top: 50%; transform: translateY(-50%); flex-direction: column; }
-  .me > header { margin-bottom: 2px; }
+  .game { max-width: none; grid-template: auto 1fr auto / minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; padding-right: 46px; }
+  .bar { grid-column: 1; } .others { grid-column: 1; grid-row: 2 / 4; align-content: center; }
+  .mid { grid-column: 2; grid-row: 1 / 3; gap: 2px; }
+  .me { grid-column: 2; grid-row: 3; } .emo { position: fixed; right: max(env(safe-area-inset-right), 4px); top: 50%; transform: translateY(-50%); flex-direction: column; margin: 0; }
 }
-@media (min-width: 700px) and (min-height: 700px) { :root { --c: min(12vw, 9vh); --m: min(4.6vw, 3.2vh); } .game.full { --c: min(12vw, 8vh); --m: min(4.6vw, 2.9vh); } .game { max-width: 760px; } }
-@media (prefers-reduced-motion: reduce) { .card.pop, .card.hot { animation: none; } }
+@media (min-width: 700px) and (min-height: 700px) { .game { max-width: 760px; } }
+@media (prefers-reduced-motion: reduce) { .card.pop, .card.hot, .others.slide .opp { animation: none; } }
+
+/* Discussion et appel */
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .row2 .btn { padding: 0 8px; font-size: 15px; line-height: 1.2; }
+.chatbtn { position: relative; }
+.chatbtn:not([data-n=""])[data-n]::after { content: attr(data-n); position: absolute; top: 2px; right: 2px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--gold); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; }
+#micro.live { background: var(--gold); color: var(--ink); }
+.opp.talks { box-shadow: inset 0 0 0 3px #7ee08a; }
+#talk { position: fixed; inset: 0; z-index: 12; background: #071c20cc; display: flex; align-items: flex-end; justify-content: center; }
+#talk[hidden], #talk [hidden] { display: none; }
+#talk > div { width: 100%; max-width: 560px; height: min(88%, 760px); display: flex; flex-direction: column; gap: 10px; background: var(--table); border-radius: 22px 22px 0 0; padding: 12px 14px max(env(safe-area-inset-bottom), 12px); }
+#talk header { display: flex; align-items: center; } #talk h2 { flex: 1; }
+#call { display: grid; gap: 8px; } #call ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+#call li { padding: 6px 12px; border-radius: 12px; background: var(--panel); font-weight: 700; } #call li.talks { outline: 3px solid #7ee08a; } #call small { font-weight: 500; color: var(--soft); }
+#log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: var(--table-2); -webkit-user-select: text; user-select: text; }
+.msg { align-self: flex-start; max-width: 84%; padding: 8px 12px; border-radius: 14px; background: var(--panel); overflow-wrap: anywhere; } .msg b { display: block; font-size: 13px; color: var(--gold); }
+.msg.mine { align-self: flex-end; background: var(--cream); color: var(--ink); }
+.voice { min-height: 44px; padding: 0 4px; font-weight: 700; }
+#say, #rec { display: flex; gap: 8px; align-items: center; } #say input { flex: 1; min-width: 0; margin: 0; } #say .btn, #rec .btn { width: auto; padding: 0 16px; } #rec span { flex: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (orientation: landscape) and (max-height: 600px) { #talk > div { height: 100%; border-radius: 0; gap: 6px; padding-top: 6px; } .emo button { height: 42px; } }

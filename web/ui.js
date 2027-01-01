@@ -63,7 +63,7 @@
       ${window.KOLONN_SOLO ? '' : `<button class="btn ${saved ? '' : 'main'}" data-do="create">Créer une partie en ligne</button>
       <div class="row"><label>Code reçu d'un ami<input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"></label><button class="btn" data-do="join">Rejoindre</button></div>`}
       <div><p class="lead">S'entraîner contre des robots</p>
-        <div class="seg">${[1, 2, 3, 4, 5].map(n => `<button data-do="bots" data-n="${n}" aria-pressed="${n === bots}" aria-label="${n} robots">${n}</button>`).join('')}</div></div>
+        <div class="seg">${[1, 2, 3, 4, 5, 6, 8, 10, 12, 14].map(n => `<button data-do="bots" data-n="${n}" aria-pressed="${n === bots}" aria-label="${n} robots">${n}</button>`).join('')}</div></div>
       <button class="btn line" data-do="solo">Jouer contre ${bots} robot${bots > 1 ? 's' : ''}</button>
       <button class="link" data-do="rules">Règles du jeu</button>
     </main>` + sheetHtml();
@@ -74,17 +74,19 @@
       <button class="btn line push" data-do="quit">Annuler</button></main>`;
   }
   function lobby() {
-    const host = room.isHost, n = V.players.length;
+    const host = room.isHost, n = V.players.length, old = $('.screen'), at = old ? old.scrollTop : 0;
     app.innerHTML = `<main class="screen">
       <div><p class="lead">Code de la partie</p><p class="bigcode">${esc(V.code)}</p></div>
       <button class="btn" data-do="share">Envoyer le code</button>
+      <div class="row2"><button class="btn line chatbtn" data-do="chat">💬 Discussion</button><button class="btn line" id="micro" data-do="micro"></button></div>
       ${link ? '' : '<p class="lead">Connexion en cours. Les amis pourront entrer dès qu\'elle sera établie.</p>'}
       <ul class="seats">${V.players.map((p, i) => `<li><span>${esc(p.name)}</span><small>${i === 0 ? 'hôte' : p.bot ? 'robot' : p.online ? 'prêt' : 'absent'}</small>${host && i ? `<button class="icon" data-do="remove" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">✕</button>` : ''}</li>`).join('')}
       ${n < E.MAX ? `<li class="free">${E.MAX - n} place${E.MAX - n > 1 ? 's' : ''} libre${E.MAX - n > 1 ? 's' : ''}</li>` : ''}</ul>
       ${host ? `<button class="btn line" data-do="addbot" ${n >= E.MAX ? 'disabled' : ''}>Ajouter un robot</button>
-        <button class="btn main push" data-do="start" ${n < 2 ? 'disabled' : ''}>Commencer à ${n}</button>`
+        <button class="btn main push stick" data-do="start" ${n < 2 ? 'disabled' : ''}>Commencer à ${n}</button>`
       : '<p class="lead push">L\'hôte lance la partie quand tout le monde est là.</p>'}
       <button class="link" data-do="quit">Quitter</button></main>`;
+    $('.screen').scrollTop = at;
   }
   const mySeat = () => V.players.findIndex(p => p.id === me.id);
   const myTurn = () => V.phase === 'play' && V.turn === mySeat();
@@ -102,15 +104,45 @@
     if (!link && V.code) return ['Connexion perdue, reprise en cours.', false];
     if (V.phase === 'flip') return nHid(m) > 10 ? [`Retourne ${nHid(m) - 10} carte${nHid(m) > 11 ? 's' : ''}`, true] : ['Les autres retournent leurs cartes', false];
     if (V.phase !== 'play') return ['Manche terminée : on retourne tout', false];
-    if (!myTurn()) return [`${played(mySeat()) ? 'Ton dernier tour est joué. ' : ''}À ${esc(cur.name)} de jouer`, false];
+    if (!myTurn()) return [`${played(mySeat()) ? 'Dernier tour joué. ' : ''}À ${esc(cur.name)} de jouer`, false];
     if (mode === 'take') return ['Choisis la carte à remplacer', true];
     if (mode === 'drop') return ['Maintenant, retourne une carte cachée', true];
     if (V.step === 'drawn') return ['Remplace une carte ou jette-la', true];
     return [closing() ? 'À toi : c\'est ton dernier tour' : 'À toi : pioche ou prends la défausse', true];
   }
+  // Au-delà de 5 adversaires, on les montre 4 par 4. L'écran suit tout seul celui qui joue.
+  const PAGE = 4;
+  let page = 0, pageTimer = 0, slid = false;
+  const order = () => { const k = mySeat(), n = V.players.length, o = []; for (let i = 1; i < n; i++) o.push((k + i) % n); return o; };
+  const pages = () => { const n = V.players.length - 1; return n <= 5 ? 1 : Math.ceil(n / PAGE); };
+  const pageOf = seat => { const i = order().indexOf(seat); return pages() === 1 ? 0 : i < 0 ? page : Math.floor(i / PAGE); };
+  function goPage(p) { if (p === page || !V || V.phase === 'lobby') return; slid = true; page = p; draw(); slid = false; }
+
+  // Taille des cartes : la plus grande qui tient, mesurée sur l'écran réel. Rien ne peut se chevaucher.
+  let fitKey = '', fitted = null;
+  function fit() {
+    const g = $('.game'); if (!g) return;
+    const wide = innerWidth > innerHeight && innerHeight < 600, q = x => g.querySelector(x);
+    const opps = g.querySelectorAll('.opp').length, key = [app.clientWidth, app.clientHeight, opps, pages(), !!V.code].join();
+    const set = f => { g.style.setProperty('--c', f.c + 'px'); g.style.setProperty('--m', f.m + 'px'); g.classList.toggle('tight', f.tight); };
+    if (key === fitKey) return set(fitted);
+    const cols = Number(q('.others').style.getPropertyValue('--n')), c0 = Math.min(q('.me').clientWidth / 4.3, 120), m0 = Math.min((q('.others').clientWidth - cols * 30) / cols / 4, c0 * .78);
+    const ok = () => {
+      const G = g.getBoundingClientRect(), mid = q('.mid'), h = e => e.getBoundingClientRect();
+      if (q('.piles').offsetHeight + q('.hint').offsetHeight + 6 > mid.clientHeight || q('.piles').scrollWidth > mid.clientWidth) return false;
+      if (h(q('.me')).bottom > G.bottom + 1 || h(q('.mid')).top < G.top - 1) return false;
+      const top = h(q('.bar')).bottom - 1;
+      return [...g.querySelectorAll('.opp')].every(e => h(e).top >= top && h(e).bottom <= G.bottom + 1);
+    };
+    let f;
+    for (const tight of wide ? [true] : [false, true]) for (let k = 1; k >= (tight ? .3 : .7); k -= .02) { f = { c: Math.floor(c0 * k), m: Math.floor(m0 * (k * .7 + .3 * k * k) * 10) / 10, tight }; set(f); if (ok()) { fitKey = key; fitted = f; return; } }
+    fitKey = key; fitted = f;
+  }
+
   function table() {
     const k = mySeat(), m = V.players[k], n = V.players.length, mine = myTurn();
-    const order = []; for (let i = 1; i < n; i++) order.push((k + i) % n);
+    const all = order(), np = pages(); page = Math.min(page, np - 1);
+    const shown = np === 1 ? all : all.slice(page * PAGE, page * PAGE + PAGE), blanks = np === 1 ? 0 : PAGE - shown.length;
     const ev = V.ev && V.ev.n !== lastEv ? V.ev : null;
     const cls = (s, i) => (revealed.has(s + '-' + i) ? 'pop' : ev && V.players[s].cards[i] !== null && ev.seat === s && ev.pos === i ? (ev.k === 'flip' || ev.k === 'drop' ? 'pop' : 'hot') : '');
     const can = i => { const c = m.cards[i]; if (c === null) return false;
@@ -118,23 +150,25 @@
       if (!mine) return false;
       return mode === 'take' || (V.step === 'drawn' && (mode !== 'drop' || c === 'h')); };
     const [h, go] = hint();
-    const cols = n - 1 <= 3 ? n - 1 : n - 1 === 4 ? 2 : 3;
+    const vis = shown.length + blanks, cols = vis <= 3 ? vis : vis === 4 ? 2 : 3;
     const choose = mine && V.step === 'choose', drawn = mine && V.step === 'drawn', tossed = drawn && mode === 'drop';
-    app.innerHTML = `<main class="game ${n > 4 ? 'full' : ''}">
-      <div class="bar"><p>${closing() ? `<b class="last">Dernier tour</b> · ${V.finisher === k ? 'tu as' : esc(V.players[V.finisher].name) + ' a'} fini` : `<b>Manche ${Number(V.round)}</b>`}${V.code && !closing() ? ` · partie ${esc(V.code)}` : ''}</p><button class="icon" data-do="scores" aria-label="Scores">📋</button><button class="icon" data-do="menu" aria-label="Menu">☰</button></div>
-      <section class="others mini ${n <= 3 ? 'few' : ''}" style="--n:${cols}">${order.map(s => { const p = V.players[s];
+    app.innerHTML = `<main class="game">
+      <div class="bar"><p>${closing() ? `<b class="last">Dernier tour</b> · ${V.finisher === k ? 'tu as' : esc(V.players[V.finisher].name) + ' a'} fini` : `<b>Manche ${Number(V.round)}</b>`}${V.code && !closing() ? ` · partie ${esc(V.code)}` : ''}</p>${V.code ? '<button class="icon" id="micro" data-do="micro"></button>' : ''}<button class="icon" data-do="scores" aria-label="Scores">📋</button><button class="icon" data-do="menu" aria-label="Menu">☰</button></div>
+      <section class="others mini ${slid ? 'slide' : ''}" style="--n:${cols}">${shown.map(s => { const p = V.players[s];
         return `<div class="opp ${V.phase === 'play' && V.turn === s ? 'on' : ''} ${p.online ? '' : 'off'}" data-seat="${s}"><header><b>${esc(p.name)}${mark(s)}</b><span>${num(sum(p))} / ${num(Number(p.total))}</span></header>
-        <div class="grid">${p.cards.map((c, i) => card(c, { slot: s + '-' + i, cls: cls(s, i) })).join('')}</div></div>`; }).join('')}</section>
+        <div class="grid">${p.cards.map((c, i) => card(c, { slot: s + '-' + i, cls: cls(s, i) })).join('')}</div></div>`; }).join('')}${`<div class="opp blank" aria-hidden="true"><header><b>-</b></header><div class="grid">${card('h').repeat(12)}</div></div>`.repeat(blanks)}
+        ${np > 1 ? `<nav class="pages">${Array.from({ length: np }, (_, i) => { const a = i * PAGE, z = Math.min(all.length, a + PAGE), on = all.slice(a, z).includes(V.turn) && V.phase === 'play'; return `<button data-do="page" data-n="${i}" aria-pressed="${i === page}" class="${on ? 'on' : ''}" aria-label="Joueurs ${a + 1} à ${z}">${a + 1}${z > a + 1 ? '–' + z : ''}</button>`; }).join('')}</nav>` : ''}</section>
       <section class="mid"><div class="piles">
         <div class="pile">${card(V.deck || V.pile > 1 ? 'h' : null, { act: 'deck', slot: 'deck', cls: choose && !mode ? 'tap' : '' })}Pioche</div>
         ${V.drawn !== null ? `<div class="pile">${tossed ? card(null) : card(V.drawn, { slot: 'drawn', cls: drawn ? 'tap' : '' })}Piochée</div>` : ''}
         <div class="pile">${card(tossed ? V.drawn : V.top, { act: 'pile', slot: 'pile', cls: (choose && mode !== 'take') || mode || drawn ? 'tap' : '' })}Défausse</div>
-        ${drawn ? `<button class="btn toss ${tossed ? 'line' : 'main'}" data-do="pile">${tossed ? 'Reprendre la carte' : 'Jeter la carte'}</button>` : ''}</div>
+        <button class="btn toss ${tossed ? 'line' : 'main'}${drawn ? '' : ' ghost'}" ${drawn ? 'data-do="pile"' : 'disabled aria-hidden="true"'}>${tossed ? 'Reprendre la carte' : 'Jeter la carte'}</button></div>
         <p class="hint ${go ? 'go' : ''}" role="status">${h}</p></section>
       <section class="me" data-seat="${k}"><header><b>${esc(m.name)}${mark(k)}</b><span>${num(sum(m))} visibles · total ${num(Number(m.total))}</span></header>
         <div class="grid">${m.cards.map((c, i) => card(c, { act: 'mine', pos: i, slot: k + '-' + i, cls: cls(k, i) + (can(i) && go ? ' tap' : '') })).join('')}</div>
-        ${V.code ? `<div class="emo">${EMO.map((e, i) => `<button data-do="emo" data-n="${i}" aria-label="Réaction ${e}">${e}</button>`).join('')}</div>` : ''}</section>
+        ${V.code ? `<div class="emo">${EMO.map((e, i) => `<button data-do="emo" data-n="${i}" aria-label="Réaction ${e}">${e}</button>`).join('')}<button class="chatbtn" data-do="chat" aria-label="Discussion">💬</button></div>` : ''}</section>
     </main>` + sheetHtml();
+    fit();
   }
 
   function sheetHtml() {
@@ -168,7 +202,7 @@
     }
     return b ? `<div class="sheet" data-do="veil"><div role="dialog" aria-modal="true">${b}</div></div>` : '';
   }
-  function draw() { if (!room) home(); else if (!V) waiting(); else if (V.phase === 'lobby') lobby(); else table(); }
+  function draw() { if (!room) home(); else if (!V) waiting(); else if (V.phase === 'lobby') lobby(); else table(); Panel.sync(); }
 
   // ---- Animation des cartes ----
   const rect = s => { const el = document.querySelector(`[data-slot="${s}"]`); return el ? el.getBoundingClientRect() : null; };
@@ -182,6 +216,7 @@
   function onView(v) {
     const prev = V, before = {};
     const fresh = v.ev && v.ev.n !== lastEv && v.phase !== 'lobby', e = v.ev;
+    if (fresh && v.players.length > 6 && (!prev || e.k === 'deal')) page = 0;
     if (fresh) for (const s of ['deck', 'pile', 'drawn', e.seat + '-' + e.pos]) before[s] = rect(s);
     V = v;
     if (!myTurn() || (prev && (prev.step !== v.step || prev.turn !== v.turn))) mode = null;
@@ -194,8 +229,13 @@
     // Cartes restées cachées, retournées d'office au décompte : on les montre en train de se retourner.
     revealed = new Set();
     if (ended && prev && prev.phase === 'play') v.players.forEach((p, s) => p.cards.forEach((c, i) => { if (typeof c === 'number' && prev.players[s] && prev.players[s].cards[i] === 'h') revealed.add(s + '-' + i); }));
-    draw(); revealed = new Set();
-    if (ended && !was) { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => { $('#toast').classList.remove('on'); sheet = 'scores'; draw(); beep(520, 660, 780); }, 4000); }
+    // On reste sur la table de celui qui vient de jouer, puis on passe à celle du suivant.
+    if (fresh && v.phase === 'play' && e.seat !== undefined && e.seat !== mySeat()) { const p = pageOf(e.seat); if (p !== page) { slid = true; page = p; } }
+    draw(); revealed = new Set(); slid = false;
+    clearTimeout(pageTimer);
+    if (v.phase === 'play') pageTimer = setTimeout(() => { if (V === v || (V && V.turn === v.turn)) goPage(pageOf(V.turn)); }, e && e.k === 'flip' && !prev ? 0 : Math.min(800, (window.KOLONN_BOT_MS || 1150) * .7));
+    if (ended && !was && pages() > 1) { const tour = i => { if (V && (V.phase === 'round' || V.phase === 'over') && !sheet && i < pages()) { goPage(i); pageTimer = setTimeout(() => tour(i + 1), 1500); } }; pageTimer = setTimeout(() => tour(0), 900); }
+    if (ended && !was) { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => { $('#toast').classList.remove('on'); sheet = 'scores'; draw(); beep(520, 660, 780); }, Math.max(4000, pages() > 1 ? 1200 + pages() * 1500 : 0)); }
     if (fresh) {
       const slot = e.seat + '-' + e.pos;
       if (e.k === 'draw') { fly(before.deck, rect('drawn'), v.drawn); beep(330); }
@@ -209,7 +249,7 @@
     if (myTurn() && v.step === 'choose' && (!prev || prev.turn !== v.turn || prev.phase !== 'play')) { setTimeout(() => beep(660, 880), 350); if (navigator.vibrate) try { navigator.vibrate(40); } catch (x) { /* rien */ } }
   }
   function onEmote(seat, i) {
-    const box = document.querySelector(`[data-seat="${Number(seat)}"]`); if (!box || !EMO[i]) return;
+    const box = document.querySelector(`[data-seat="${Number(seat)}"]`); if (!EMO[i]) return; if (!box) return V && V.players[seat] && toast(`${V.players[seat].name} ${EMO[i]}`);
     const r = box.getBoundingClientRect(), b = document.createElement('div');
     b.className = 'bubble'; b.textContent = EMO[i]; b.style.left = r.left + r.width / 2 + 'px'; b.style.top = r.top + Math.min(r.height / 2, 90) + 'px';
     $('#fly').append(b); setTimeout(() => b.remove(), 1900);
@@ -217,17 +257,20 @@
 
   // ---- Parties ----
   const onStatus = up => { if (up !== link) { link = up; draw(); } };
-  function reset() { room = V = mode = sheet = joining = null; link = hostAway = false; lastEv = 0; onView.key = ''; clearTimeout(sheetTimer); }
+  function reset() { Panel.detach(); room = V = mode = sheet = joining = null; link = hostAway = false; lastEv = 0; onView.key = ''; clearTimeout(sheetTimer); clearTimeout(pageTimer); page = 0; fitKey = ''; }
   function host(online, saved) {
     reset(); link = !online;
     room = new Room.Host({ me, online, saved, onView: v => onView(v), onStatus, onEmote, save: d => store.set('session', Object.assign({ role: 'host' }, d)) });
+    if (room.talk) Panel.attach(room.talk, toast, beep);
+    draw();
     return room;
   }
   function guest(code) {
     reset(); joining = code; store.set('session', { role: 'guest', code });
     room = new Room.Guest({ me, code, onView, onStatus, onEmote,
       onHostAway: a => { if (a !== hostAway) { hostAway = a; draw(); } },
-      onRefused: why => { reset(); store.set('session', null); draw(); toast({ full: 'Cette partie est complète (6 joueurs).', started: 'Cette partie a déjà commencé.', kicked: 'L\'hôte t\'a retiré de la partie.', end: 'L\'hôte a arrêté la partie.' }[why] || 'Impossible de rejoindre.'); } });
+      onRefused: why => { reset(); store.set('session', null); draw(); toast({ full: 'Cette partie est complète (15 joueurs).', started: 'Cette partie a déjà commencé.', kicked: 'L\'hôte t\'a retiré de la partie.', end: 'L\'hôte a arrêté la partie.' }[why] || 'Impossible de rejoindre.'); } });
+    Panel.attach(room.talk, toast, beep);
     draw();
   }
   function named() {
@@ -245,12 +288,14 @@
     },
     solo() { if (!$('#name').value.trim()) $('#name').value = 'Moi'; named(); const r = host(false); for (let i = 0; i < bots; i++) r.addBot(); r.start(); },
     resume() { const s = store.get('session'); if (!s) return draw(); if (s.role === 'host') host(!!s.code, s); else guest(s.code); },
+    chat() { Panel.open(); }, micro() { Panel.micro(); },
     share() { share(V.code); }, addbot() { room.addBot(); }, remove(d) { room.remove(d.id); },
     start() { sheet = null; room.start(); }, next() { sheet = null; room.next(); },
     rules() { sheet = 'rules'; draw(); }, menu() { sheet = 'menu'; draw(); }, scores() { sheet = 'scores'; draw(); },
     close() { sheet = null; draw(); }, sound() { sound = !sound; store.set('sound', sound); draw(); beep(660); },
     quit() { if (room) room.leave(); reset(); store.set('session', null); draw(); },
     emo(d) { const t = Date.now(); if (t - (actions.last || 0) < 700) return; actions.last = t; room.react(Number(d.n)); },
+    page(d) { clearTimeout(pageTimer); goPage(Number(d.n)); },
     deck() { if (myTurn() && V.step === 'choose') { mode = null; room.act({ t: 'draw' }); } },
     pile() {
       if (!myTurn()) return;
@@ -273,8 +318,10 @@
     if (actions[el.dataset.do]) actions[el.dataset.do](el.dataset);
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && room) room.wake(); });
+  window.addEventListener('resize', () => fit());
+  if (document.fonts) document.fonts.ready.then(() => { fitKey = ''; fit(); });
   window.addEventListener('online', () => room && room.wake());
   // Bouton Retour d'Android : vrai si le jeu l'a traité.
-  window.kolonnBack = () => { if (sheet) { actions.close(); return true; } if (room && V && V.phase !== 'lobby') { actions.menu(); return true; } if (room) { actions.quit(); return true; } return false; };
+  window.kolonnBack = () => { if (Panel.close()) return true; if (sheet) { actions.close(); return true; } if (room && V && V.phase !== 'lobby') { actions.menu(); return true; } if (room) { actions.quit(); return true; } return false; };
   draw();
 })();

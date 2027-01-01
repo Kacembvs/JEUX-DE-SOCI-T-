@@ -63,7 +63,7 @@
     handle(head, body) {
       const type = head >> 4;
       if (type === 2 && body[1] === 0) {
-        this.ws.send(packet(0x82, [0, 1, ...str(this.topic), 0]));
+        this.ws.send(packet(0x82, [0, 1, ...[].concat(this.topic).flatMap(t => [...str(t), 0])]));
       } else if (type === 9) {
         this.up = true; this.wait = 1000; this.seen = Date.now();
         this.ping = setInterval(() => {
@@ -96,7 +96,7 @@
       this.links = (root.KOLONN_RELAYS || RELAYS).map(u => new Link(u, sub, got, () => onStatus(this.up())));
     }
     up() { return this.links.filter(l => l.up).length; }
-    send(m) { const t = JSON.stringify(Object.assign({ _: rid(10) }, m)); for (const l of this.links) l.send(this.pub, t); }
+    send(m, topic) { const t = JSON.stringify(Object.assign({ _: rid(10) }, m)); for (const l of this.links) l.send(topic || this.pub, t); }
     kick() { for (const l of this.links) l.kick(); }
     close() { for (const l of this.links) l.close(); }
   }

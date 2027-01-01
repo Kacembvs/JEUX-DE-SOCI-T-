@@ -1,7 +1,7 @@
 // Règles du jeu, sans affichage ni réseau : le même fichier sert à Android, à l'iPhone et aux tests.
 (function (root) {
   'use strict';
-  const COLS = 4, SIZE = 12, MAX = 6, LIMIT = 100, HIDDEN_AVG = 5.07;
+  const COLS = 4, SIZE = 12, MAX = 15, PER_DECK = 8, LIMIT = 100, HIDDEN_AVG = 5.07;
 
   function shuffle(a, rnd) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -10,19 +10,20 @@
     }
     return a;
   }
-  function freshDeck() {
+  // Un paquet de 150 cartes jusqu'à 8 joueurs, deux paquets au-delà.
+  function freshDeck(n = 2) {
     const d = [];
     const add = (v, n) => { while (n--) d.push(v); };
     add(-2, 5); add(-1, 10); add(0, 15);
     for (let v = 1; v <= 12; v++) add(v, 10);
-    return d;
+    return n > PER_DECK ? d.concat(d) : d;
   }
   const newPlayer = (id, name, bot) => ({ id, name, bot: !!bot, auto: false, online: true, total: 0, scores: [], cards: [] });
   const lobby = () => ({ phase: 'lobby', round: 0, players: [], turn: 0, step: 'choose', drawn: null, deck: [], discard: [], finisher: -1, doubled: false, ev: null, evn: 0 });
 
   function deal(s, rnd = Math.random) {
     s.round++;
-    s.deck = shuffle(freshDeck(), rnd);
+    s.deck = shuffle(freshDeck(s.players.length), rnd);
     for (const p of s.players) p.cards = s.deck.splice(0, SIZE).map(v => ({ v, up: false }));
     s.discard = [s.deck.pop()];
     s.phase = 'flip'; s.step = 'choose'; s.drawn = null; s.doubled = false;

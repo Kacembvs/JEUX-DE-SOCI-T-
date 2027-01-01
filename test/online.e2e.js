@@ -20,8 +20,9 @@ const srv = http.createServer((q, r) => { const f = path.join(web, q.url === '/'
   const code = (await P[0].textContent('.bigcode')).trim(); assert.match(code, /^[A-Z]{5}$/);
   const names = ['', '<b>Ikra', 'Yassine', 'Sofia', 'Mehdi'];
   for (let i = 1; i < 5; i++) { await P[i].fill('#name', names[i]); await P[i].fill('#code', code.toLowerCase()); await P[i].click('[data-do=join]'); await P[i].waitForSelector('.seats'); }
-  await P[0].click('[data-do=addbot]'); await P[1].waitForFunction(() => document.querySelectorAll('.seats li').length === 6);
+  await P[0].click('[data-do=addbot]'); await P[1].waitForFunction(() => document.querySelectorAll('.seats li').length === 7);
   await shot(P[0], 'salon');
+  await P[0].evaluate(() => { Engine.MAX = 6; }); // pour essayer une partie complète sans 15 téléphones
   await P[5].fill('#name', 'Trop'); await P[5].fill('#code', code); await P[5].click('[data-do=join]');
   await P[5].waitForFunction(() => document.querySelector('#toast').textContent.includes('complète'));
   await P[0].click('[data-do=start]');

@@ -4,7 +4,7 @@ const game = n => { const s = E.lobby(); for (let i = 0; i < n; i++) s.players.p
 const count = s => s.deck.length + s.discard.length + (s.drawn === null ? 0 : 1) + s.players.reduce((t, p) => t + p.cards.filter(Boolean).length, 0);
 const up = a => a.map(v => ({ v, up: true }));
 
-test('paquet de 150 cartes', () => assert.equal(E.freshDeck().length, 150));
+test('paquet de 150 cartes', () => { assert.equal(E.freshDeck(8).length, 150); assert.equal(E.freshDeck(9).length, 300); });
 
 test('des parties complètes de 2 à 6 joueurs se terminent, sans perdre de carte', () => {
   let rounds = 0, turns = 0;
@@ -70,5 +70,17 @@ test('après la fermeture, chaque autre joueur joue exactement une fois', () => 
       if (!closed && s.finisher >= 0) extra = Array(n).fill(0);
     }
     assert.deepEqual(extra, extra.map((_, i) => (i === s.finisher ? 0 : 1)));
+  }
+});
+
+test('grandes tables de 7 à 15 joueurs', () => {
+  for (let n = 7; n <= 15; n++) for (let g = 0; g < 15; g++) {
+    const s = game(n); E.startGame(s); let guard = 0;
+    while (s.phase !== 'over') {
+      assert.ok(++guard < 40000); assert.equal(count(s), n > 8 ? 300 : 150);
+      if (s.phase === 'round') { E.deal(s); continue; }
+      const seat = s.phase === 'flip' ? s.players.findIndex(p => E.hiddenCount(p) > 10) : s.turn;
+      assert.ok(E.act(s, seat, E.botMove(s, seat)));
+    }
   }
 });
