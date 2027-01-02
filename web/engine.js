@@ -171,8 +171,9 @@
       phase: s.phase, round: s.round, turn: s.turn, step: s.step, drawn: s.drawn,
       finisher: s.finisher, doubled: s.doubled, ev: s.ev,
       deck: s.deck.length, pile: s.discard.length, top: s.discard.length ? s.discard[s.discard.length - 1] : null,
+      watchers: (s.watchers || []).map(w => ({ id: w.id, name: w.name, online: w.online, pk: w.pk, ask: (w.ask || 0) > (w.no || 0), ok: !!w.ok, no: w.no || 0 })),
       players: s.players.map(p => ({
-        id: p.id, name: p.name, bot: p.bot, auto: p.auto, online: p.online, total: p.total, scores: p.scores, ack: p.ack || 0,
+        id: p.id, name: p.name, bot: p.bot, auto: p.auto, online: p.online, total: p.total, scores: p.scores, ack: p.ack || 0, pk: p.pk,
         cards: p.cards.map(c => (c ? (c.up ? c.v : 'h') : null))
       }))
     };

@@ -52,29 +52,44 @@
     }
 
     // ---- Messages ----
-    async post(o) { if (!this.key || this.dead) return false; this.send(Object.assign({ t: 'x', f: this.me.id }, await seal(this.key, this.me.id, enc.encode(JSON.stringify(o))))); return true; }
+    // Message privé : chiffré avec une clé propre aux deux personnes, que les autres joueurs n'ont pas.
+    async pairKey(id) {
+      this.pairs = this.pairs || {};
+      if (!this.pairs[id]) { const p = this.player(id); await this.ready; if (!p || typeof p.pk !== 'string' || p.pk.length !== 88) return null; this.pairs[id] = await shared(this.pair.priv, p.pk); }
+      return this.pairs[id];
+    }
+    async lockFor(to) { return to ? { key: await this.pairKey(to), tag: this.me.id + '>' + to } : { key: this.key, tag: this.me.id }; }
+    async post(o, to) {
+      if (!this.key || this.dead) return false;
+      const k = await this.lockFor(to); if (!k.key) return false;
+      this.send(Object.assign({ t: 'x', f: this.me.id }, to ? { to } : {}, await seal(k.key, k.tag, enc.encode(JSON.stringify(o))))); return true;
+    }
     add(m) { m.at = Date.now(); this.log.push(m); if (this.log.length > 200) { const old = this.log.shift(); if (old.url) URL.revokeObjectURL(old.url); } this.onNew(m); this.onChange(); }
-    async say(text) {
+    async say(text, to = '') {
       text = String(text).trim().slice(0, 300);
-      if (!text || !await this.post({ k: 'chat', text })) return false;
-      this.add({ from: this.me.id, name: this.me.name, text, mine: true }); return true;
+      if (!text || !await this.post({ k: 'chat', text }, to)) return false;
+      this.add({ conv: to, from: this.me.id, name: this.me.name, text, mine: true }); return true;
     }
     async got(m) {
       if (m.f === this.me.id || !this.key || this.dead) return;
+      if (m.to !== undefined && m.to !== this.me.id) return;
       const p = this.player(m.f); if (!p) return;
       try {
-        if (m.t === 'v') return await this.gotPiece(m, p);
-        const o = JSON.parse(dec.decode(await unseal(this.key, m.f, m.iv, m.c)));
-        if (o.k === 'chat' && typeof o.text === 'string') this.add({ from: p.id, name: p.name, text: o.text.slice(0, 300) });
+        const priv = m.to === this.me.id, key = priv ? await this.pairKey(m.f) : this.key, tag = priv ? m.f + '>' + this.me.id : m.f, conv = priv ? m.f : '';
+        if (!key) return;
+        if (m.t === 'v') return await this.gotPiece(m, p, key, tag, conv);
+        const o = JSON.parse(dec.decode(await unseal(key, tag, m.iv, m.c)));
+        if (o.k === 'chat' && typeof o.text === 'string') this.add({ conv, from: p.id, name: p.name, text: o.text.slice(0, 300) });
+        if (priv) return;
         if (o.k === 'call') this.gotCall(p, o);
         if (o.k === 'rtc' && o.to === this.me.id) await this.gotRtc(p, o);
       } catch (e) { /* message illisible : clé différente ou texte modifié */ }
     }
 
     // ---- Messages vocaux ----
-    async record() {
+    async record(to = '') {
       if (this.rec) return;
-      const rec = this.rec = { chunks: [] };
+      const rec = this.rec = { chunks: [], to };
       try { rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { this.rec = null; throw e; }
       if (this.rec !== rec) return rec.stream.getTracks().forEach(t => t.stop());
       const type = ['audio/webm;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t));
@@ -92,23 +107,24 @@
       await r.done;
       const sec = Math.max(1, Math.round((Date.now() - r.t0) / 1000)), type = (r.mr.mimeType || 'audio/mp4').split(';')[0];
       const blob = new Blob(r.chunks, { type }); if (!blob.size || !this.key) return false;
+      const k = await this.lockFor(r.to); if (!k.key) { this.onNote('Vocal non envoyé : cette personne n\'est plus là.'); return false; }
       const head = enc.encode(JSON.stringify({ type, sec })), body = new Uint8Array(await blob.arrayBuffer()), all = new Uint8Array(1 + head.length + body.length);
       all[0] = head.length; all.set(head, 1); all.set(body, 1 + head.length);
-      const s = await seal(this.key, this.me.id, all), of = Math.ceil(s.c.length / PIECE), id = root.Net.rid(8);
+      const s = await seal(k.key, k.tag, all), of = Math.ceil(s.c.length / PIECE), id = root.Net.rid(8);
       if (of > MAX_PIECES) { this.onNote('Message vocal trop lourd. Fais plus court.'); return false; }
-      for (let n = 0; n < of; n++) { this.send({ t: 'v', f: this.me.id, id, n, of, iv: s.iv, p: s.c.slice(n * PIECE, (n + 1) * PIECE) }); await new Promise(z => setTimeout(z, 40)); }
-      this.add({ from: this.me.id, name: this.me.name, url: URL.createObjectURL(blob), sec, mine: true }); return true;
+      for (let n = 0; n < of; n++) { this.send({ t: 'v', f: this.me.id, to: r.to || undefined, id, n, of, iv: s.iv, p: s.c.slice(n * PIECE, (n + 1) * PIECE) }); await new Promise(z => setTimeout(z, 40)); }
+      this.add({ conv: r.to, from: this.me.id, name: this.me.name, url: URL.createObjectURL(blob), sec, mine: true }); return true;
     }
-    async gotPiece(m, p) {
+    async gotPiece(m, p, key, tag, conv) {
       if (!Number.isInteger(m.of) || m.of < 1 || m.of > MAX_PIECES || !Number.isInteger(m.n) || m.n < 0 || m.n >= m.of || typeof m.p !== 'string' || m.p.length > PIECE) return;
       const k = m.f + ':' + m.id; let v = this.parts.get(k);
       if (!v) { if (this.parts.size > 11) this.parts.delete(this.parts.keys().next().value); v = { p: Array(m.of).fill(null), n: 0 }; this.parts.set(k, v); }
       if (v.p.length !== m.of || v.p[m.n] !== null) return;
       v.p[m.n] = m.p; if (++v.n < m.of) return;
       this.parts.delete(k);
-      const all = await unseal(this.key, m.f, m.iv, v.p.join('')), h = JSON.parse(dec.decode(all.subarray(1, 1 + all[0])));
+      const all = await unseal(key, tag, m.iv, v.p.join('')), h = JSON.parse(dec.decode(all.subarray(1, 1 + all[0])));
       if (!/^audio\/(webm|mp4|ogg)$/.test(h.type)) return;
-      this.add({ from: p.id, name: p.name, url: URL.createObjectURL(new Blob([all.slice(1 + all[0])], { type: h.type })), sec: Math.min(99, Math.max(1, Math.round(Number(h.sec)) || 1)) });
+      this.add({ conv, from: p.id, name: p.name, url: URL.createObjectURL(new Blob([all.slice(1 + all[0])], { type: h.type })), sec: Math.min(99, Math.max(1, Math.round(Number(h.sec)) || 1)) });
     }
 
     // ---- Appel audio : chaque téléphone est relié à chacun des autres ----
@@ -148,7 +164,7 @@
       if (!o.on) { this.members.delete(p.id); this.drop(p.id); if (was) this.onChange(); return; }
       const first = !this.members.size && !this.inCall;
       this.members.set(p.id, { s: String(o.s), mic: !!o.mic, at: Date.now() });
-      if (first) this.onNote(`${p.name} est en appel audio. Touche 📞 pour le rejoindre.`);
+      if (first) this.onNote(`${p.name} est en appel. Touche le téléphone vert pour rejoindre.`);
       if (this.inCall) { if (!was) this.announce(); this.link(); }
       if (!was || was.mic !== !!o.mic) this.onChange();
     }

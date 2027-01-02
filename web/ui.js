@@ -86,15 +86,26 @@
     app.innerHTML = `<main class="screen">
       <div><p class="lead">Code de la partie</p><p class="bigcode">${esc(V.code)}</p></div>
       <button class="btn" data-do="share">Envoyer le code</button>
-      <div class="row2"><button class="btn line chatbtn" data-do="chat">💬 Discussion</button><button class="btn line" id="micro" data-do="micro"></button></div>
+      ${tools(false)}
       ${link ? '' : '<p class="lead">Connexion en cours. Les amis pourront entrer dès qu\'elle sera établie.</p>'}
-      <ul class="seats">${V.players.map((p, i) => `<li><span>${esc(p.name)}</span><small>${i === 0 ? 'hôte' : p.bot ? 'robot' : p.online ? 'prêt' : 'absent'}</small>${host && i ? `<button class="icon" data-do="remove" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">✕</button>` : ''}</li>`).join('')}
+      <ul class="seats">${V.players.map((p, i) => `<li><span>${esc(p.name)}</span><small>${i === 0 ? 'hôte' : p.bot ? 'robot' : p.online ? 'prêt' : 'absent'}</small>${host && i ? `<button class="icon" data-do="remove" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">${ico('close')}</button>` : ''}</li>`).join('')}
       ${n < E.MAX ? `<li class="free">${E.MAX - n} place${E.MAX - n > 1 ? 's' : ''} libre${E.MAX - n > 1 ? 's' : ''}</li>` : ''}</ul>
       ${host ? `<button class="btn line" data-do="addbot" ${n >= E.MAX ? 'disabled' : ''}>Ajouter un robot</button>
         <button class="btn main push stick" data-do="start" ${n < 2 ? 'disabled' : ''}>Commencer à ${n}</button>`
       : '<p class="lead push">L\'hôte lance la partie quand tout le monde est là.</p>'}
       <button class="link" data-do="quit">Quitter</button></main>`;
     $('.screen').scrollTop = at;
+  }
+  const watcher = () => (V.watchers || []).find(w => w.id === me.id);
+  // Barre de boutons du bas, en partie comme dans le salon.
+  const tool = (d, icon, text, cls = '') => `<button class="tool ${cls}" data-do="${d}"><i>${ico(icon)}</i><span>${text}</span></button>`;
+  const tools = react => `<div class="tools">${react ? tool('react', 'smile', 'Réagir') : ''}${tool('chat', 'chat', 'Messages', 'chatbtn')}<div id="calltools"></div>${react && reacting ? `<div class="picker">${EMO.map((e, i) => `<button data-do="emo" data-n="${i}" aria-label="Réaction ${e}">${e}</button>`).join('')}</div>` : ''}</div>`;
+  let reacting = false, story = [];
+  // Pour celui qui regarde : chaque coup raconté en une phrase.
+  function tell(v, e) {
+    const p = e && v.players[e.seat]; if (e && e.k === 'deal') return 'Nouvelle manche : 12 cartes chacun.'; if (!p) return '';
+    const t = { flip: `${p.name} retourne une carte.`, draw: `${p.name} pioche : ${num(v.drawn)}.`, take: `${p.name} prend le ${num(e.in)} de la défausse et jette un ${num(e.out)}.`, swap: `${p.name} garde le ${num(e.in)} et jette un ${num(e.out)}.`, drop: `${p.name} jette le ${num(e.out)} et retourne un ${num(e.in)}.` }[e.k] || '';
+    return t + (e.clear ? ' Trois identiques : la colonne disparaît !' : '') + (e.closed ? ' Tout est retourné : dernier tour.' : '');
   }
   const mySeat = () => V.players.findIndex(p => p.id === me.id);
   const myTurn = () => V.phase === 'play' && V.turn === mySeat();
@@ -103,16 +114,16 @@
   const closing = () => V.phase === 'play' && V.finisher >= 0;
   const turnsFrom = i => (i - V.finisher + V.players.length) % V.players.length;
   const played = i => closing() && i !== V.finisher && turnsFrom(i) < turnsFrom(V.turn);
-  const mark = i => (closing() ? (i === V.finisher ? ' 🏁' : played(i) ? ' ✓' : '') : '');
+  const mark = i => (closing() ? (i === V.finisher ? ' · fini' : played(i) ? ' ✓' : '') : '');
   let revealed = new Set();
 
   function hint() {
-    const m = V.players[mySeat()], cur = V.players[V.turn];
+    const m = V.players[mySeat()] || { cards: [] }, cur = V.players[V.turn], sees = mySeat() < 0;
     if (hostAway) return ['L\'hôte est absent. La partie reprend à son retour.', false];
     if (!link && V.code) return ['Connexion perdue, reprise en cours.', false];
-    if (V.phase === 'flip') return nHid(m) > 10 ? [`Retourne ${nHid(m) - 10} carte${nHid(m) > 11 ? 's' : ''}`, true] : ['Les autres retournent leurs cartes', false];
+    if (V.phase === 'flip') return sees ? ['Chacun retourne deux cartes', false] : nHid(m) > 10 ? [`Retourne ${nHid(m) - 10} carte${nHid(m) > 11 ? 's' : ''}`, true] : ['Les autres retournent leurs cartes', false];
     if (V.phase !== 'play') return ['Manche terminée : on retourne tout', false];
-    if (!myTurn()) return [`${played(mySeat()) ? 'Dernier tour joué. ' : ''}À ${esc(cur.name)} de jouer`, false];
+    if (!myTurn()) return [`${!sees && played(mySeat()) ? 'Dernier tour joué. ' : ''}À ${esc(cur.name)} de jouer`, false];
     if (mode === 'take') return ['Choisis la carte à remplacer', true];
     if (mode === 'drop') return ['Maintenant, retourne une carte cachée', true];
     if (V.step === 'drawn') return ['Remplace une carte ou jette-la', true];
@@ -121,8 +132,8 @@
   // Au-delà de 5 adversaires, on les montre 4 par 4. L'écran suit tout seul celui qui joue.
   const PAGE = 4;
   let page = 0, pageTimer = 0, slid = false;
-  const order = () => { const k = mySeat(), n = V.players.length, o = []; for (let i = 1; i < n; i++) o.push((k + i) % n); return o; };
-  const pages = () => { const n = V.players.length - 1; return n <= 5 ? 1 : Math.ceil(n / PAGE); };
+  const order = () => { const k = mySeat(), n = V.players.length, o = []; if (k < 0) return V.players.map((_, i) => i); for (let i = 1; i < n; i++) o.push((k + i) % n); return o; };
+  const pages = () => { const n = order().length; return n <= 5 ? 1 : Math.ceil(n / PAGE); };
   const pageOf = seat => { const i = order().indexOf(seat); return pages() === 1 ? 0 : i < 0 ? page : Math.floor(i / PAGE); };
   function goPage(p) { if (p === page || !V || V.phase === 'lobby') return; slid = true; page = p; draw(); slid = false; }
 
@@ -131,7 +142,7 @@
   function fit() {
     const g = $('.game'); if (!g) return;
     const wide = innerWidth > innerHeight && innerHeight < 600, q = x => g.querySelector(x);
-    const opps = g.querySelectorAll('.opp').length, key = [app.clientWidth, app.clientHeight, opps, pages(), !!V.code].join();
+    const opps = g.querySelectorAll('.opp').length, key = [app.clientWidth, app.clientHeight, opps, pages(), !!V.code, mySeat() < 0].join();
     const set = f => { g.style.setProperty('--c', f.c + 'px'); g.style.setProperty('--m', f.m + 'px'); g.classList.toggle('tight', f.tight); };
     if (key === fitKey) return set(fitted);
     const cols = Number(q('.others').style.getPropertyValue('--n')), c0 = Math.min(q('.me').clientWidth / 4.3, 120), m0 = Math.min((q('.others').clientWidth - cols * 30) / cols / 4, c0 * .78);
@@ -157,11 +168,11 @@
       if (V.phase === 'flip') return c === 'h' && nHid(m) > 10;
       if (!mine) return false;
       return mode === 'take' || (V.step === 'drawn' && (mode !== 'drop' || c === 'h')); };
-    const [h, go] = hint();
+    const [h, go] = hint(), w = m ? null : watcher() || {}, asks = room.isHost ? V.watchers.filter(x => x.ask && !x.ok) : [];
     const vis = shown.length + blanks, cols = vis <= 3 ? vis : vis === 4 ? 2 : 3;
     const choose = mine && V.step === 'choose', drawn = mine && V.step === 'drawn', tossed = drawn && mode === 'drop';
     app.innerHTML = `<main class="game" data-style="${look}" data-back="${back}">
-      <div class="bar"><p>${closing() ? `<b class="last">Dernier tour</b> · ${V.finisher === k ? 'tu as' : esc(V.players[V.finisher].name) + ' a'} fini` : `<b>Manche ${Number(V.round)}</b>`}${V.code && !closing() ? ` · partie ${esc(V.code)}` : ''}</p>${V.code ? '<button class="icon" id="micro" data-do="micro"></button>' : ''}<button class="icon" data-do="scores" aria-label="Scores">📋</button><button class="icon" data-do="menu" aria-label="Menu">☰</button></div>
+      <div class="bar">${asks.length ? `<button class="btn main asks" data-do="asks">${esc(asks[0].name)} veut jouer</button>` : `<p>${closing() ? `<b class="last">Dernier tour</b> · ${V.finisher === k ? 'tu as' : esc(V.players[V.finisher].name) + ' a'} fini` : `<b>Manche ${Number(V.round)}</b>`}${V.code && !closing() ? ` · partie ${esc(V.code)}` : ''}${V.watchers.length ? ` <span class="eyes">${ico('eye')}${V.watchers.length}</span>` : ''}</p>`}<button class="icon" data-do="scores" aria-label="Scores">${ico('scores')}</button><button class="icon" data-do="menu" aria-label="Menu">${ico('menu')}</button></div>
       <section class="others mini ${slid ? 'slide' : ''}" style="--n:${cols}">${shown.map(s => { const p = V.players[s];
         return `<div class="opp ${V.phase === 'play' && V.turn === s ? 'on' : ''} ${p.online ? '' : 'off'}" data-seat="${s}"><header><b>${esc(p.name)}${mark(s)}</b><span>${num(sum(p))} / ${num(Number(p.total))}</span></header>
         <div class="grid">${p.cards.map((c, i) => card(c, { slot: s + '-' + i, cls: cls(s, i) })).join('')}</div></div>`; }).join('')}${`<div class="opp blank" aria-hidden="true"><header><b>-</b></header><div class="grid">${card('h').repeat(12)}</div></div>`.repeat(blanks)}
@@ -172,9 +183,10 @@
         <div class="pile">${card(tossed ? V.drawn : V.top, { act: 'pile', slot: 'pile', cls: (choose && mode !== 'take') || mode || drawn ? 'tap' : '' })}Défausse</div>
         <button class="btn toss ${tossed ? 'line' : 'main'}${drawn ? '' : ' ghost'}" ${drawn ? 'data-do="pile"' : 'disabled aria-hidden="true"'}>${tossed ? 'Reprendre la carte' : 'Jeter la carte'}</button></div>
         <p class="hint ${go ? 'go' : ''}" role="status">${h}</p></section>
-      <section class="me" data-seat="${k}"><header><b>${esc(m.name)}${mark(k)}</b><span>${num(sum(m))} visibles · total ${num(Number(m.total))}</span></header>
+      ${!m ? `<section class="me watch"><header><b>Tu regardes la partie</b></header><div class="story">${story.map(x => `<p>${esc(x)}</p>`).join('')}</div>
+        ${w.ok ? '<p class="lead">Accepté ! Tu joues dès la prochaine partie, à la fin de cette manche.</p>' : `<button class="btn main" data-do="ask" ${w.ask ? 'disabled' : ''}>${w.ask ? 'Demande envoyée à l\'hôte' : 'Demander à jouer'}</button>`}${tools(false)}</section>` : `<section class="me" data-seat="${k}"><header><b>${esc(m.name)}${mark(k)}</b><span>${num(sum(m))} visibles · total ${num(Number(m.total))}</span></header>
         <div class="grid">${m.cards.map((c, i) => card(c, { act: 'mine', pos: i, slot: k + '-' + i, cls: cls(k, i) + (can(i) && go ? ' tap' : '') })).join('')}</div>
-        ${V.code ? `<div class="emo">${EMO.map((e, i) => `<button data-do="emo" data-n="${i}" aria-label="Réaction ${e}">${e}</button>`).join('')}<button class="chatbtn" data-do="chat" aria-label="Discussion">💬</button></div>` : ''}</section>
+        ${V.code ? tools(true) : ''}</section>`}
     </main>` + sheetHtml();
     fit();
   }
@@ -196,20 +208,31 @@
       <button class="btn" data-do="looks">Style des cartes</button>
       <button class="btn" data-do="sound">Son : ${sound ? 'activé' : 'coupé'}</button>
       ${V && V.code ? '<button class="btn" data-do="share">Renvoyer le code</button>' : ''}
+      ${room && room.isHost && V.watchers.length ? `<div><p class="lead">Spectateurs</p><ul class="seats">${V.watchers.map(x => `<li><span>${esc(x.name)}</span><small>${x.ok ? 'accepté' : x.ask ? 'veut jouer' : 'regarde'}</small><button class="icon" data-do="unwatch" data-id="${esc(x.id)}" aria-label="Retirer ${esc(x.name)}">${ico('close')}</button></li>`).join('')}</ul></div>` : ''}
       <button class="btn" data-do="quit">${room && room.isHost && V.code ? 'Arrêter la partie pour tous' : 'Quitter la partie'}</button>
       <button class="btn main" data-do="close">Continuer à jouer</button>`;
+    if (sheet === 'asks') {
+      const w = V.watchers.find(x => x.ask && !x.ok); if (!w) return '';
+      b = `<h2>${esc(w.name)} veut jouer</h2>${room.full() ? '<p class="lead">Les 15 places sont prises : personne ne peut entrer pour l\'instant.</p>' : `<p class="lead">Une nouvelle partie commence avec tout le monde, et tous les scores repartent à zéro.</p>
+        <button class="btn main" data-do="admit" data-id="${esc(w.id)}" data-n="0">L'ajouter à la fin de la manche</button>
+        <button class="btn" data-do="admit" data-id="${esc(w.id)}" data-n="1">Recommencer tout de suite</button>`}
+        <button class="btn line" data-do="deny" data-id="${esc(w.id)}">Le laisser regarder</button><button class="link" data-do="close">Décider plus tard</button>`;
+    }
     if (sheet === 'looks') b = `<h2>Style des cartes</h2><div class="styles">${STYLES.map(([id, nom]) => `<button data-do="look" data-id="${id}" aria-pressed="${id === look}"><span data-style="${id}">${card(-1)}${card(7)}${card('h')}</span>${nom}</button>`).join('')}</div>
       <h2>Dos des cartes</h2><div class="styles backs">${BACKS.map(([id, nom]) => `<button data-do="back" data-id="${id}" aria-pressed="${id === back}"><span data-style="${look}" data-back="${id}">${card('h')}</span>${nom}</button>`).join('')}</div>
       <p class="lead">Chacun choisit le sien, sans changer celui des autres.</p><button class="btn main" data-do="close">Valider</button>`;
     if (sheet === 'scores' && V) {
       const rank = V.players.map((p, i) => ({ p, i })).sort((a, b) => a.p.total - b.p.total), low = rank[0].p.total;
-      const r = V.players[0].scores.length, from = Math.max(0, r - 4), over = V.phase === 'over', done = V.phase === 'round' || over;
+      const r = V.players[0].scores.length, from = Math.max(0, r - 4), over = V.phase === 'over', oks = (V.watchers || []).filter(x => x.ok), done = V.phase === 'round' || over;
       const w = rank.filter(x => x.p.total === low).map(x => esc(x.p.name));
       b = `<h2>${over ? (w.length > 1 ? `Égalité : ${w.join(' et ')}` : `${w[0]} gagne la partie`) : done ? `Fin de la manche ${Number(V.round)}` : 'Scores'}</h2>
       ${done && V.doubled ? `<p class="lead">${esc(V.players[V.finisher].name)} a fermé sans être seul au plus bas : ses points sont doublés.</p>` : ''}
       <div class="scroll"><table><tr><th>Joueur</th>${Array.from({ length: r - from }, (_, j) => `<th>M${from + j + 1}</th>`).join('')}<th>Total</th></tr>
       ${rank.map(({ p }) => `<tr class="${over && p.total === low ? 'win' : ''}"><td>${esc(p.name)}</td>${p.scores.slice(from).map(x => `<td>${num(Number(x))}</td>`).join('')}<td>${num(Number(p.total))}</td></tr>`).join('')}</table></div>
-      ${done ? (room.isHost ? `<button class="btn main" data-do="${over ? 'start' : 'next'}">${over ? 'Nouvelle partie' : 'Manche suivante'}</button>` : `<p class="lead">L'hôte lance la suite.</p>`) : ''}
+      ${done && oks.length ? `<p class="lead">${oks.map(x => esc(x.name)).join(', ')} ${oks.length > 1 ? 'entrent' : 'entre'} dans la prochaine partie. Les scores repartiront à zéro.</p>` : ''}
+      ${done && room.isHost && V.watchers.some(x => x.ask && !x.ok) ? `<button class="btn main" data-do="asks">${esc(V.watchers.find(x => x.ask && !x.ok).name)} veut jouer</button>` : ''}
+      ${done && room.isHost && !over && oks.length ? `<button class="btn main" data-do="start">Nouvelle partie avec ${oks.map(x => esc(x.name)).join(', ')}</button>` : ''}
+      ${done ? (room.isHost ? `<button class="btn ${!over && oks.length ? 'line' : 'main'}" data-do="${over ? 'start' : 'next'}">${over ? 'Nouvelle partie' : oks.length ? 'Jouer encore une manche avant' : 'Manche suivante'}</button>` : `<p class="lead">L'hôte lance la suite.</p>`) : ''}
       <button class="btn ${done ? 'line' : 'main'}" data-do="close">${done ? 'Voir la table' : 'Fermer'}</button>`;
     }
     return b ? `<div class="sheet" data-do="veil"><div role="dialog" aria-modal="true">${b}</div></div>` : '';
@@ -235,9 +258,16 @@
     const ended = v.phase === 'round' || v.phase === 'over', was = prev && prev.phase === v.phase;
     if (!ended && prev && (prev.phase === 'round' || prev.phase === 'over')) { clearTimeout(sheetTimer); sheet = null; }
     // Rien de neuf : on ne redessine pas, pour ne pas couper un toucher en cours.
-    const key = JSON.stringify([v.phase, v.ev && v.ev.n, v.turn, v.players.map(p => [p.id, p.online, p.auto, p.name])]);
+    const key = JSON.stringify([v.phase, v.ev && v.ev.n, v.turn, v.players.map(p => [p.id, p.online, p.auto, p.name]), v.watchers.map(w => [w.id, w.ask, w.ok, w.no])]);
     if (key === onView.key && prev) return;
     onView.key = key;
+    if (fresh) { const x = tell(v, e); if (x) story = story.concat(x).slice(-3); }
+    const pw = prev ? prev.watchers : [], mw = v.watchers.find(w => w.id === me.id);
+    if (!prev && mw) toast('La partie a déjà commencé : tu peux regarder.');
+    if (prev && !mw && pw.some(w => w.id === me.id)) toast('Tu joues ! Retourne deux cartes.');
+    else if (prev && v.phase === 'flip' && v.round === 1 && prev.round > 0 && prev.phase !== 'flip') toast('Nouvelle partie : les scores repartent à zéro.');
+    if (mw && pw.some(w => w.id === me.id && w.no !== mw.no)) toast('L\'hôte préfère que tu regardes pour l\'instant.');
+    if (room && room.isHost) for (const w of v.watchers) { const o = pw.find(x => x.id === w.id); if (w.ask && !w.ok && !(o && o.ask)) { toast(`${w.name} veut jouer`); beep(523, 784); } else if (prev && !o) toast(`${w.name} regarde la partie`); }
     // Cartes restées cachées, retournées d'office au décompte : on les montre en train de se retourner.
     revealed = new Set();
     if (ended && prev && prev.phase === 'play') v.players.forEach((p, s) => p.cards.forEach((c, i) => { if (typeof c === 'number' && prev.players[s] && prev.players[s].cards[i] === 'h') revealed.add(s + '-' + i); }));
@@ -255,7 +285,7 @@
       if (e.k === 'drop') { fly(before.drawn, rect('pile'), e.out); beep(300); }
       if (e.k === 'flip') beep(420);
       if (e.clear) { beep(523, 659, 784, 1046); toast(`${v.players[e.seat].name} retire une colonne`); }
-      else if (e.closed) toast(v.players[e.seat].id === me.id ? 'Tu as fini : les autres jouent encore une fois.' : `${v.players[e.seat].name} a fini : il te reste un tour.`);
+      else if (e.closed) toast(v.players[e.seat].id === me.id ? 'Tu as fini : les autres jouent encore une fois.' : mySeat() < 0 ? `${v.players[e.seat].name} a fini : dernier tour.` : `${v.players[e.seat].name} a fini : il te reste un tour.`);
       lastEv = e.n;
     }
     if (myTurn() && v.step === 'choose' && (!prev || prev.turn !== v.turn || prev.phase !== 'play')) { setTimeout(() => beep(660, 880), 350); if (navigator.vibrate) try { navigator.vibrate(40); } catch (x) { /* rien */ } }
@@ -269,7 +299,7 @@
 
   // ---- Parties ----
   const onStatus = up => { if (up !== link) { link = up; draw(); } };
-  function reset() { Panel.detach(); room = V = mode = sheet = joining = null; link = hostAway = false; lastEv = 0; onView.key = ''; clearTimeout(sheetTimer); clearTimeout(pageTimer); page = 0; fitKey = ''; }
+  function reset() { Panel.detach(); reacting = false; story = []; room = V = mode = sheet = joining = null; link = hostAway = false; lastEv = 0; onView.key = ''; clearTimeout(sheetTimer); clearTimeout(pageTimer); page = 0; fitKey = ''; }
   function host(online, saved) {
     reset(); link = !online;
     room = new Room.Host({ me, online, saved, onView: v => onView(v), onStatus, onEmote, save: d => store.set('session', Object.assign({ role: 'host' }, d)) });
@@ -281,7 +311,7 @@
     reset(); joining = code; store.set('session', { role: 'guest', code });
     room = new Room.Guest({ me, code, onView, onStatus, onEmote,
       onHostAway: a => { if (a !== hostAway) { hostAway = a; draw(); } },
-      onRefused: why => { reset(); store.set('session', null); draw(); toast({ full: 'Cette partie est complète (15 joueurs).', started: 'Cette partie a déjà commencé.', kicked: 'L\'hôte t\'a retiré de la partie.', end: 'L\'hôte a arrêté la partie.' }[why] || 'Impossible de rejoindre.'); } });
+      onRefused: why => { reset(); store.set('session', null); draw(); toast({ full: 'Cette partie est complète (15 joueurs).', started: 'Cette partie a déjà commencé. L\'hôte doit installer la dernière version.', watchfull: 'Il y a déjà trop de spectateurs.', kicked: 'L\'hôte t\'a retiré de la partie.', end: 'L\'hôte a arrêté la partie.' }[why] || 'Impossible de rejoindre.'); } });
     Panel.attach(room.talk, toast, beep);
     draw();
   }
@@ -302,14 +332,18 @@
     },
     solo() { if (!$('#name').value.trim()) $('#name').value = 'Moi'; named(); const r = host(false); for (let i = 0; i < bots; i++) r.addBot(); r.start(); },
     resume() { const s = store.get('session'); if (!s) return draw(); if (s.role === 'host') host(!!s.code, s); else guest(s.code); },
-    chat() { Panel.open(); }, micro() { Panel.micro(); },
+    chat() { Panel.open(); }, call() { Panel.call(); }, mic() { Panel.mic(); }, hang() { Panel.hang(); },
+    react() { reacting = !reacting; draw(); },
+    ask() { room.ask(); toast('Demande envoyée à l\'hôte.'); }, asks() { sheet = 'asks'; draw(); }, unwatch(d) { room.unwatch(d.id); draw(); },
+    admit(d) { const w = V.watchers.find(x => x.id === d.id), now = d.n === '1'; sheet = null; if (!room.admit(d.id, now)) toast('Impossible : plus de place, ou il est parti.'); else if (!now) toast(`${w.name} entrera à la fin de la manche.`); draw(); },
+    deny(d) { sheet = null; room.deny(d.id); draw(); },
     share() { share(V.code); }, addbot() { room.addBot(); }, remove(d) { room.remove(d.id); },
     start() { sheet = null; room.start(); }, next() { sheet = null; room.next(); },
     looks() { if (!room) me.name = $('#name').value; sheet = 'looks'; draw(); }, look(d) { look = d.id; store.set('look', look); dress(); redrawSheet(); }, back(d) { back = d.id; store.set('back', back); dress(); redrawSheet(); },
     rules() { if (!room) me.name = $('#name').value; sheet = 'rules'; draw(); }, menu() { sheet = 'menu'; draw(); }, scores() { sheet = 'scores'; draw(); },
     close() { sheet = null; draw(); }, sound() { sound = !sound; store.set('sound', sound); draw(); beep(660); },
     quit() { if (room) room.leave(); reset(); store.set('session', null); draw(); },
-    emo(d) { const t = Date.now(); if (t - (actions.last || 0) < 700) return; actions.last = t; room.react(Number(d.n)); },
+    emo(d) { const t = Date.now(); if (t - (actions.last || 0) < 700) return; actions.last = t; reacting = false; draw(); room.react(Number(d.n)); },
     page(d) { clearTimeout(pageTimer); goPage(Number(d.n)); },
     deck() { if (myTurn() && V.step === 'choose') { mode = null; room.act({ t: 'draw' }); } },
     pile() {

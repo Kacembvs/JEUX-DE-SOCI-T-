@@ -1,7 +1,7 @@
 // Aucun texte, bouton ou carte ne doit en toucher un autre, en ligne, sur tous les écrans, de 2 à 15 joueurs.
 const { chromium } = require('playwright'), assert = require('assert'), path = require('path'), out = process.env.SHOTS;
 const check = () => {
-  const el = [...document.querySelectorAll('.bar p, .bar .icon, .opp:not(.blank), .pages button, .pile, .toss:not(.ghost), .hint, .me > header, .me .grid > .card, .emo button')], bad = [];
+  const el = [...document.querySelectorAll('.bar p, .bar .icon, .opp:not(.blank), .pages button, .pile, .toss:not(.ghost), .hint, .me > header, .me .grid > .card, .tools .tool')], bad = [];
   const R = el.map(e => e.getBoundingClientRect()), nm = e => e.className || e.tagName + (e.textContent || '').slice(0, 12);
   R.forEach((a, i) => { if (a.left < -1 || a.top < -1 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) bad.push('dehors ' + nm(el[i])); for (let j = i + 1; j < R.length; j++) { const b = R[j]; if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push(nm(el[i]) + ' x ' + nm(el[j])); } });
   const h = document.querySelector('.hint'); if (h.scrollWidth > h.clientWidth + 1) bad.push('consigne coupée : ' + h.textContent);
@@ -37,4 +37,4 @@ const check = () => {
   }
   assert.equal(seen.size, 4); assert.ok(follow / all > .6, 'suivi ' + follow / all); console.log('les 4 pages défilent seules, bonne table affichée', Math.round(100 * follow / all), '% du temps');
   process.exit(0);
-})().catch(e => { console.error('ÉCHEC', e.message); process.exit(1); });
+})().catch(e => { console.error('ÉCHEC', e.message, JSON.stringify(e.actual || '')); process.exit(1); });

@@ -52,7 +52,7 @@ const srv = http.createServer((q, r) => { const f = path.join(web, q.url === '/'
   // L'hôte ferme l'application puis la rouvre.
   const c0 = P[0].context(), before = await P[1].textContent('.bar p'); await P[0].close(); P[0] = await open(0, c0); await P[0].click('[data-do=resume]'); await P[0].waitForSelector('.game');
   assert.equal(await P[0].textContent('.bar p'), before); console.log('retour hôte : ok');
-  await P[1].click('[data-do=emo]').catch(() => {}); 
+  await P[1].click('[data-do=react]'); await P[1].click('.picker [data-do=emo]');
   await play(async () => (await P[1].$('.sheet')) !== null && /Fin|gagne|Égalité/.test(await P[1].textContent('.sheet h2'))); await shot(P[1], 'scores');
   await play(async () => (await P[1].$('.sheet')) && /gagne|Égalité/.test(await P[1].textContent('.sheet h2'))); await shot(P[1], 'fin');
   const t = await Promise.all([0, 1, 2, 3, 4].map(async i => { if (!await P[i].$('.sheet')) await P[i].click('[data-do=scores]'); return P[i].textContent('.sheet table'); }));
