@@ -10,7 +10,10 @@
   const iv = () => crypto.getRandomValues(new Uint8Array(12));
   const mem = { get() { try { return JSON.parse(localStorage.getItem('kolonn.ecdh')); } catch (e) { return null; } }, set(v) { try { localStorage.setItem('kolonn.ecdh', JSON.stringify(v)); } catch (e) { /* tant pis */ } } };
 
-  async function keyPair() {
+  // Une seule paire de clés par téléphone, même si deux parties du jeu la demandent en même temps.
+  let pairOnce = null;
+  const keyPair = () => pairOnce || (pairOnce = makePair().catch(e => { pairOnce = null; throw e; }));
+  async function makePair() {
     const old = mem.get();
     if (old) try { return { pub: old.pub, priv: await S().importKey('jwk', old.jwk, CURVE, false, ['deriveKey']) }; } catch (e) { /* on en refait une */ }
     const k = await S().generateKey(CURVE, true, ['deriveKey']);
@@ -193,7 +196,8 @@
       };
       this.peers.set(id, p); return p;
     }
-    gathered(pc) { return new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); const t = setTimeout(r, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }); }); }
+    gathered(pc) { return Talk.gathered(pc); }
+    static gathered(pc) { return new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); const t = setTimeout(r, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }); }); }
     async call(id, s) {
       const p = this.peer(id, s, root.Net.rid(8));
       p.tx = p.pc.addTransceiver('audio', { direction: 'sendrecv' });
@@ -217,7 +221,7 @@
       }
     }
   }
-  Talk.MAX_SEC = MAX_SEC;
+  Object.assign(Talk, { MAX_SEC, ICE, keyPair, shared, seal, unseal });
   Talk.selfTest = async () => { const k = await keyPair(), s = await shared(k.priv, k.pub), x = await seal(s, 'a', enc.encode('ok')); return dec.decode(await unseal(s, 'a', x.iv, x.c)); };
   root.Talk = Talk;
 })(globalThis);

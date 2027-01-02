@@ -123,18 +123,18 @@ th:first-child, td:first-child { text-align: left; } td:last-child { font-weight
 .chatbtn { position: relative; }
 .chatbtn:not([data-n=""])[data-n]::after { content: attr(data-n); position: absolute; top: 2px; right: 2px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--gold); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; }
 .opp.talks { box-shadow: inset 0 0 0 3px #7ee08a; }
-#talk { position: fixed; inset: 0; z-index: 12; background: #071c20cc; display: flex; align-items: flex-end; justify-content: center; }
-#talk[hidden], #talk [hidden] { display: none; }
-#talk > div { width: 100%; max-width: 560px; height: min(88%, 760px); display: flex; flex-direction: column; gap: 10px; background: var(--table); border-radius: 22px 22px 0 0; padding: 12px 14px max(env(safe-area-inset-bottom), 12px); }
-#talk header { display: flex; align-items: center; } #talk h2 { flex: 1; }
+:is(#talk, #dm) { position: fixed; inset: 0; z-index: 12; background: #071c20cc; display: flex; align-items: flex-end; justify-content: center; }
+:is(#talk, #dm)[hidden], :is(#talk, #dm) [hidden] { display: none; }
+:is(#talk, #dm) > div { width: 100%; max-width: 560px; height: min(88%, 760px); display: flex; flex-direction: column; gap: 10px; background: var(--table); border-radius: 22px 22px 0 0; padding: 12px 14px max(env(safe-area-inset-bottom), 12px); }
+:is(#talk, #dm) header { display: flex; align-items: center; } :is(#talk, #dm) h2 { flex: 1; }
 #call { display: grid; gap: 8px; } #call ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 #call li { padding: 6px 12px; border-radius: 12px; background: var(--panel); font-weight: 700; } #call li.talks { outline: 3px solid #7ee08a; } #call small { font-weight: 500; color: var(--soft); }
-#log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: var(--table-2); -webkit-user-select: text; user-select: text; }
+:is(#log, #dmlog) { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: var(--table-2); -webkit-user-select: text; user-select: text; }
 .msg { align-self: flex-start; max-width: 84%; padding: 8px 12px; border-radius: 14px; background: var(--panel); overflow-wrap: anywhere; } .msg b { display: block; font-size: 13px; color: var(--gold); }
 .msg.mine { align-self: flex-end; background: var(--cream); color: var(--ink); }
 .voice { min-height: 44px; padding: 0 4px; font-weight: 700; }
-#say, #rec { display: flex; gap: 8px; align-items: center; } #say input { flex: 1; min-width: 0; margin: 0; } #say .btn, #rec .btn { width: auto; padding: 0 16px; } #rec span { flex: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
-@media (orientation: landscape) and (max-height: 600px) { #talk > div { height: 100%; border-radius: 0; gap: 6px; padding-top: 6px; } }
+:is(#say, #dmsay), #rec { display: flex; gap: 8px; align-items: center; } :is(#say, #dmsay) input { flex: 1; min-width: 0; margin: 0; } :is(#say, #dmsay) .btn, #rec .btn { width: auto; padding: 0 16px; } #rec span { flex: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (orientation: landscape) and (max-height: 600px) { :is(#talk, #dm) > div { height: 100%; border-radius: 0; gap: 6px; padding-top: 6px; } }
 
 /* Styles de cartes, tous dessinés pour Kolonn */
 [data-style=zellige] .card { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1l9 9-9 9-9-9zM4 4h12v12H4z' fill='none' stroke='%23fff' stroke-opacity='.42' stroke-width='1.1'/%3E%3C/svg%3E") center / calc(var(--w) * .25), var(--k); font-size: calc(var(--w) * .42); }
@@ -193,3 +193,20 @@ th:first-child, td:first-child { text-align: left; } td:last-child { font-weight
   .screen .tools { position: static; transform: none; flex-direction: row; } .screen .tools #calltools { flex-direction: row; } .screen .tool span { display: block; }
   .watch .story { min-height: 0; } .watch .story p:not(:last-child) { display: none; }
 }
+
+/* Joueurs récents, conversation et appel à deux */
+#friends:empty, #invites:empty { display: none; } #friends h2 { font-size: 21px; margin-bottom: 8px; }
+.pals { list-style: none; padding: 0; display: grid; gap: 8px; margin-top: 6px; } .pals li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 16px; background: var(--panel); }
+.who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; text-align: left; min-height: 46px; } .who > span, #dmwho > span { flex: 1; min-width: 0; display: grid; line-height: 1.3; } .who b, .who small, #dmwho b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .who small, #dmwho small { font-size: 13px; color: var(--soft); } .who small.new { color: var(--cream); font-weight: 700; }
+.who em { min-width: 22px; padding: 0 6px; border-radius: 11px; background: #25a95a; color: #fff; font: 700 13px/22px Texte, sans-serif; text-align: center; }
+.av { position: relative; flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #d6e4e2; color: #143b41; font: 700 19px Texte, sans-serif; } .av.on::after { content: ''; position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border-radius: 50%; background: #35d06f; border: 2px solid var(--panel); } .av.big { width: 112px; height: 112px; font-size: 52px; }
+.round.small { width: 44px; height: 44px; } .mini-btn { min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--gold); color: var(--ink); font-weight: 700; font-size: 15px; } .mini-btn.red { background: #e0392f; color: #fff; }
+#dm header { gap: 10px; } #dm .round { width: 44px; height: 44px; } #dmwho { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; } #dmmore { display: flex; flex-wrap: wrap; gap: 8px; } #dmmore:empty { display: none; }
+#dmlog .msg { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 10px; flex: none; } #dmlog .msg > span { flex: 1 1 auto; } #dmlog .msg small { display: flex; align-items: center; gap: 3px; font-size: 12px; opacity: .8; align-self: flex-end; } .tick .ico { width: 17px; height: 17px; } .tick.read { color: #0b7fd0; }
+.day { align-self: center; font-size: 13px; color: var(--soft); text-align: center; }
+#invite[hidden], #ring[hidden] { display: none; }
+#invite { position: fixed; z-index: 14; left: 0; right: 0; bottom: 0; padding: 12px 12px max(env(safe-area-inset-bottom), 12px); background: var(--cream); color: var(--ink); border-radius: 22px 22px 0 0; box-shadow: 0 -8px 26px #0008; } #invite > div { max-width: 480px; margin: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } #invite p { grid-column: 1 / -1; display: grid; font-size: 18px; } #invite small { font-size: 14px; }
+#ring { position: fixed; inset: 0; z-index: 16; background: #0d2b30; display: grid; place-items: center; text-align: center; } #ring > div { display: grid; justify-items: center; gap: 18px; } #ring p { display: grid; gap: 4px; } #ring b { font-size: 30px; } #ring small { font-size: 17px; color: var(--soft); font-variant-numeric: tabular-nums; } #ring nav { display: flex; gap: 56px; margin-top: 46px; }
+.bigcall { display: grid; justify-items: center; gap: 8px; padding: 0; font-weight: 700; } .bigcall i { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; color: #fff; } .bigcall .ico { width: 34px; height: 34px; } .bigcall.red i { background: #e0392f; } .bigcall.green i { background: #25a95a; } .bigcall.on i { background: #fff; color: #10282c; } .bigcall.off i { background: #4b6a70; }
+#ring.mini-call { inset: 0 0 auto; height: calc(54px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0; background: #1d7f47; display: block; } #ring.mini-call > div { height: 54px; width: 100%; display: flex; align-items: center; max-width: 620px; margin: 0 auto; gap: 12px; } #ring.mini-call p { flex: 1; display: flex; align-items: baseline; gap: 10px; text-align: left; min-width: 0; } #ring.mini-call b { font-size: 17px; } #ring.mini-call small { font-size: 15px; color: #fff; } #ring.mini-call nav { margin: 0; gap: 10px; } .mini-call .bigcall i { width: 42px; height: 42px; } .mini-call .bigcall .ico { width: 22px; height: 22px; }
+body.oncall #app { height: calc(100% - 54px - env(safe-area-inset-top)); margin-top: calc(54px + env(safe-area-inset-top)); padding-top: 4px; } body.oncall #toast { top: calc(env(safe-area-inset-top) + 60px); } body.oncall :is(#talk, #dm) { padding-top: calc(54px + env(safe-area-inset-top)); }

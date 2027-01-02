@@ -94,6 +94,7 @@
       talk = t; toast = toastFn; beep = beepFn; unread = {}; conv = '';
       t.onChange = change; t.onNote = x => { toast(x); beep(440, 660); };
       t.onNew = m => {
+        root.Friends.note(m);
         const seen = shown() && m.conv === conv;
         if (!m.mine) { beep(740); if (!seen) { unread[m.conv] = (unread[m.conv] || 0) + 1; toast(`${m.name}${m.conv ? ' (en privé)' : ''} : ${m.url ? 'message vocal' : m.text.length > 60 ? m.text.slice(0, 60) + '…' : m.text}`); } }
         if (shown()) drawLog();

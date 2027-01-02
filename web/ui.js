@@ -69,6 +69,7 @@
       <label>Ton prénom<input id="name" maxlength="12" autocomplete="off" value="${esc(me.name)}" placeholder="Prénom"></label>
       ${window.KOLONN_SOLO ? '' : `<button class="btn ${saved ? '' : 'main'}" data-do="create">Créer une partie en ligne</button>
       <div class="row"><label>Code reçu d'un ami<input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"></label><button class="btn" data-do="join">Rejoindre</button></div>`}
+      <section id="friends"></section>
       <div><p class="lead">S'entraîner contre des robots</p>
         <div class="seg">${[1, 2, 3, 4, 5, 6, 8, 10, 12, 14].map(n => `<button data-do="bots" data-n="${n}" aria-pressed="${n === bots}" aria-label="${n} robots">${n}</button>`).join('')}</div></div>
       <button class="btn line" data-do="solo">Jouer contre ${bots} robot${bots > 1 ? 's' : ''}</button>
@@ -90,6 +91,7 @@
       ${link ? '' : '<p class="lead">Connexion en cours. Les amis pourront entrer dès qu\'elle sera établie.</p>'}
       <ul class="seats">${V.players.map((p, i) => `<li><span>${esc(p.name)}</span><small>${i === 0 ? 'hôte' : p.bot ? 'robot' : p.online ? 'prêt' : 'absent'}</small>${host && i ? `<button class="icon" data-do="remove" data-id="${esc(p.id)}" aria-label="Retirer ${esc(p.name)}">${ico('close')}</button>` : ''}</li>`).join('')}
       ${n < E.MAX ? `<li class="free">${E.MAX - n} place${E.MAX - n > 1 ? 's' : ''} libre${E.MAX - n > 1 ? 's' : ''}</li>` : ''}</ul>
+      <section id="invites"></section>
       ${host ? `<button class="btn line" data-do="addbot" ${n >= E.MAX ? 'disabled' : ''}>Ajouter un robot</button>
         <button class="btn main push stick" data-do="start" ${n < 2 ? 'disabled' : ''}>Commencer à ${n}</button>`
       : '<p class="lead push">L\'hôte lance la partie quand tout le monde est là.</p>'}
@@ -237,7 +239,7 @@
     }
     return b ? `<div class="sheet" data-do="veil"><div role="dialog" aria-modal="true">${b}</div></div>` : '';
   }
-  function draw() { if (!room) home(); else if (!V) waiting(); else if (V.phase === 'lobby') lobby(); else table(); Panel.sync(); }
+  function draw() { if (!room) home(); else if (!V) waiting(); else if (V.phase === 'lobby') lobby(); else table(); Panel.sync(); Friends.sync(); }
 
   // ---- Animation des cartes ----
   const rect = s => { const el = document.querySelector(`[data-slot="${s}"]`); return el ? el.getBoundingClientRect() : null; };
@@ -254,6 +256,7 @@
     if (fresh && v.players.length > 6 && (!prev || e.k === 'deal')) page = 0;
     if (fresh) for (const s of ['deck', 'pile', 'drawn', e.seat + '-' + e.pos]) before[s] = rect(s);
     V = v;
+    if (v.code && v.phase !== 'lobby') Friends.meet(v.players.concat(v.watchers));
     if (!myTurn() || (prev && (prev.step !== v.step || prev.turn !== v.turn))) mode = null;
     const ended = v.phase === 'round' || v.phase === 'over', was = prev && prev.phase === v.phase;
     if (!ended && prev && (prev.phase === 'round' || prev.phase === 'over')) { clearTimeout(sheetTimer); sheet = null; }
@@ -322,6 +325,15 @@
   }
   // Garde la position dans la liste quand on change un choix.
   function redrawSheet() { const a = $('.sheet > div'), y = a ? a.scrollTop : 0; draw(); const b = $('.sheet > div'); if (b) b.scrollTop = y; }
+  // Inviter un joueur récent : on crée la partie s'il n'y en a pas, puis invitation dans le jeu ou par WhatsApp, SMS…
+  async function invite(id) {
+    if (!room) { if (!named()) return Friends.back(); host(true); }
+    const code = V && V.code; if (!code) return toast('Crée d\'abord une partie en ligne.');
+    Friends.back();
+    if (!await Friends.invite(id, code)) share(code);
+  }
+  Friends.init({ me, store, toast, beep, invite, busy: () => !!(room && room.talk && room.talk.inCall), playing: () => (room ? (room.isHost ? 'host' : 'guest') : ''), present: () => (V ? V.players.concat(V.watchers).map(p => p.id) : []),
+    join(code) { if (room) room.leave(); guest(code); } });
   const actions = {
     bots(d) { bots = Number(d.n); store.set('bots', bots); me.name = $('#name').value; draw(); },
     create() { if (named()) host(true); },
@@ -332,7 +344,7 @@
     },
     solo() { if (!$('#name').value.trim()) $('#name').value = 'Moi'; named(); const r = host(false); for (let i = 0; i < bots; i++) r.addBot(); r.start(); },
     resume() { const s = store.get('session'); if (!s) return draw(); if (s.role === 'host') host(!!s.code, s); else guest(s.code); },
-    chat() { Panel.open(); }, call() { Panel.call(); }, mic() { Panel.mic(); }, hang() { Panel.hang(); },
+    chat() { Panel.open(); }, call() { if (Friends.inCall()) return toast('Termine d\'abord ton appel en cours.'); Panel.call(); }, mic() { Panel.mic(); }, hang() { Panel.hang(); },
     react() { reacting = !reacting; draw(); },
     ask() { room.ask(); toast('Demande envoyée à l\'hôte.'); }, asks() { sheet = 'asks'; draw(); }, unwatch(d) { room.unwatch(d.id); draw(); },
     admit(d) { const w = V.watchers.find(x => x.id === d.id), now = d.n === '1'; sheet = null; if (!room.admit(d.id, now)) toast('Impossible : plus de place, ou il est parti.'); else if (!now) toast(`${w.name} entrera à la fin de la manche.`); draw(); },
@@ -371,6 +383,6 @@
   if (document.fonts) document.fonts.ready.then(() => { fitKey = ''; fit(); });
   window.addEventListener('online', () => room && room.wake());
   // Bouton Retour d'Android : vrai si le jeu l'a traité.
-  window.kolonnBack = () => { if (Panel.close()) return true; if (sheet) { actions.close(); return true; } if (room && V && V.phase !== 'lobby') { actions.menu(); return true; } if (room) { actions.quit(); return true; } return false; };
+  window.kolonnBack = () => { if (Friends.back()) return true; if (Panel.close()) return true; if (sheet) { actions.close(); return true; } if (room && V && V.phase !== 'lobby') { actions.menu(); return true; } if (room) { actions.quit(); return true; } return false; };
   draw();
 })();
